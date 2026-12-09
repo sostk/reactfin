@@ -148,6 +148,24 @@ export const setFavorite = (id, favorite) => request(`/UserFavoriteItems/${id}`,
 // ---- playback
 
 export const playbackInfo = (id, body) => request(`/Items/${id}/PlaybackInfo`, {method: 'POST', params: {userId: me()}, body: {UserId: me(), ...body}, timeout: 60000});
+// ---- live TV
+export async function hasLiveTv() {
+  try {
+    return (await request('/LiveTv/Channels', {params: {userId: me(), limit: 1, enableImages: false, enableTotalRecordCount: true}})).TotalRecordCount > 0;
+  } catch {
+    return false;
+  }
+}
+export const liveChannels = params => request('/LiveTv/Channels', {params: {userId: me(), enableImages: true, enableImageTypes: 'Primary', imageTypeLimit: 1,
+  addCurrentProgram: true, enableUserData: true, fields: ['PrimaryImageAspectRatio', 'Overview'], ...params}});
+export const liveChannel = id => request(`/LiveTv/Channels/${id}`, {params: {userId: me()}});
+// what the channels show between two times
+export const programs = (channelIds, from, to) => request('/LiveTv/Programs', {params: {userId: me(), channelIds: channelIds.join(','),
+  minEndDate: from.toISOString(), maxStartDate: to.toISOString(), sortBy: 'StartDate', enableImages: true, imageTypeLimit: 1,
+  enableImageTypes: ['Primary', 'Backdrop', 'Thumb'], fields: ['Overview'], enableTotalRecordCount: false}});
+export const recordings = params => request('/LiveTv/Recordings', {params: {userId: me(), enableImages: true, imageTypeLimit: 1,
+  enableImageTypes: ['Primary', 'Backdrop', 'Thumb'], fields: ['PrimaryImageAspectRatio', 'Overview'], ...params}});
+
 export const reportStart = body => request('/Sessions/Playing', {method: 'POST', body});
 export const reportProgress = body => request('/Sessions/Playing/Progress', {method: 'POST', body});
 export const reportStopped = body => request('/Sessions/Playing/Stopped', {method: 'POST', body});

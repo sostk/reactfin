@@ -12,6 +12,7 @@ import Library, {Items} from './src/screens/Library';
 import Details from './src/screens/Details';
 import Player from './src/screens/Player';
 import Search from './src/screens/Search';
+import LiveTv from './src/screens/LiveTv';
 import User from './src/screens/User';
 import {AddServer, Login, QuickConnect, SelectServer} from './src/screens/SignIn';
 
@@ -51,6 +52,7 @@ export default function App({launchParams}) {
           <Stack.Screen name="Items" component={Items} />
           <Stack.Screen name="Details" component={Details} />
           <Stack.Screen name="Search" component={Search} />
+          <Stack.Screen name="LiveTv" component={LiveTv} />
           <Stack.Screen name="User" component={User} />
           <Stack.Screen name="Player" component={Player} options={{contentStyle: {backgroundColor: 'transparent'}}} />
         </Stack.Navigator>
