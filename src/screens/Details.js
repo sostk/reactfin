@@ -5,60 +5,74 @@ import {Image, Pressable, ScrollView, StyleSheet, View} from 'react-native';
 import {useFocusEffect} from '@react-navigation/native';
 import {useQuery, useQueryClient} from '@tanstack/react-query';
 import * as api from '../api';
-import {Card, CardRow} from '../components/Card';
+import {CardRow} from '../components/Card';
 import {Header} from '../components/Header';
 import MediaInfo from '../components/MediaInfo';
-import {ActionSheet, Button, Icon, Message, Page, Spinner, T} from '../components/ui';
+import {ActionSheet, Button, Chip, Icon, IconButton, Message, Page, Progress, Spinner, T} from '../components/ui';
+import Title from '../components/Title';
 import {clock, displayName, duration, languageName} from '../format';
 import {backdrop, cardImage} from '../images';
 import {resumeTicks, TICKS} from '../playback';
-import {cardBackgrounds, colors, em, PAD} from '../theme';
+import {colors, em, FOCUS, PAD, WIDTH} from '../theme';
 import {useOpen, usePlay} from '../nav';
 
-const POSTER = 420;
-const LEFT = PAD + POSTER + 60;
+const PANEL = 540; // the info panel at the right
 
-// `text`: the main button, with its name; the others show theirs beside the row while focused
-function DetailButton({icon, label, text, onPress, preferred, color, onLabel}) {
-  return (
-    <Pressable onPress={onPress} hasTVPreferredFocus={preferred} accessibilityLabel={label} onFocus={() => onLabel(text ? '' : label)} onBlur={() => onLabel('')} accessibilityRole="button"
-      style={({focused}) => [styles.button, text && styles.mainButton, focused && {backgroundColor: colors.primary}]}>
-      {({focused}) => (
-        <>
-          <Icon name={icon} size={1.5} color={focused || text ? colors.onPrimary : color ?? colors.text} />
-          {text ? <T bold color={colors.onPrimary} style={{marginLeft: 8}}>{text}</T> : null}
-        </>
-      )}
-    </Pressable>
-  );
+// A round button; its name shows beside the row while it is focused
+function DetailButton({icon, label, onPress, preferred, color, onLabel}) {
+  return <IconButton name={icon} label={label} onPress={onPress} preferred={preferred} color={color} onFocus={() => onLabel(label)} onBlur={() => onLabel('')} size={1.25} style={styles.round} />;
 }
 
 function Select({label, value, items, onSelect}) {
   const [open, setOpen] = useState(false);
   return (
-    <View style={{flexDirection: 'row', alignItems: 'center', marginBottom: em(0.4)}}>
-      <T style={{width: 150}}>{label}</T>
-      <Pressable onPress={() => setOpen(true)} style={({focused}) => [styles.select, focused && {backgroundColor: colors.primary}]}>
-        {({focused}) => <T numberOfLines={1} color={focused ? colors.onPrimary : colors.text}>{value}</T>}
+    <>
+      <Pressable onPress={() => setOpen(true)} style={({focused}) => [styles.fact, styles.select, focused && {backgroundColor: colors.white}]}>
+        {({focused}) => (
+          <>
+            <T size={0.78} color={focused ? 'rgba(11,11,12,0.6)' : 'rgba(255,255,255,0.55)'} style={styles.factLabel}>{label}</T>
+            <T size={0.78} weight={700} numberOfLines={1} color={focused ? '#0b0b0c' : colors.white} style={{flex: 1}}>{value}</T>
+            <Icon name="chevron-right" size={1} color={focused ? '#0b0b0c' : 'rgba(255,255,255,0.5)'} />
+          </>
+        )}
       </Pressable>
       <ActionSheet visible={open} title={label} items={items} onClose={() => setOpen(false)} onSelect={i => { setOpen(false); onSelect(i); }} />
-    </View>
+    </>
   );
+}
+const Fact = ({label, value}) => (
+  <View style={styles.fact}>
+    <T size={0.78} color="rgba(255,255,255,0.55)" style={styles.factLabel}>{label}</T>
+    <T size={0.78} weight={600} color={colors.white} numberOfLines={2} style={{flex: 1}}>{value}</T>
+  </View>
+);
+
+// 4K, HDR, 5.1, CC: what the version has
+function qualities(video, audios, subtitles) {
+  const q = [];
+  if (video?.Width >= 3800) q.push('4K'); else if (video?.Width >= 1900) q.push('HD');
+  const range = video?.VideoRangeType ?? '';
+  if (/DOVI/i.test(range)) q.push('DOLBY VISION'); else if (/HDR10Plus/i.test(range)) q.push('HDR10+'); else if (/HDR|HLG/i.test(range)) q.push('HDR');
+  const a = audios[0];
+  if (a?.Profile && /atmos/i.test(a.Profile)) q.push('ATMOS');
+  if (a?.Channels >= 8) q.push('7.1'); else if (a?.Channels >= 6) q.push('5.1');
+  if (subtitles.length) q.push('CC');
+  return q;
 }
 
 function EpisodeRow({item, onPress, preferred}) {
   const uri = cardImage(item, 'backdrop', 300, 169, true);
   const percent = item.UserData?.PlayedPercentage;
   return (
-    <Pressable onPress={() => onPress(item)} hasTVPreferredFocus={preferred} style={({focused}) => [styles.episode, focused && {backgroundColor: 'rgba(255,255,255,0.12)'}]}>
+    <Pressable onPress={() => onPress(item)} hasTVPreferredFocus={preferred} style={({focused}) => [styles.episode, focused && {backgroundColor: 'rgba(255,255,255,0.1)'}]}>
       {({focused}) => (
         <>
-          <View style={[styles.episodePicture, focused && {borderColor: colors.primary}]}>
+          <View style={[styles.episodePicture, focused && FOCUS]}>
             {uri ? <Image source={{uri}} style={{width: 300, height: 169}} resizeMode="cover" /> : <Icon name="tv" size={3} />}
-            {percent > 0 && percent < 100 ? <View style={styles.track}><View style={{height: '100%', width: `${percent}%`, backgroundColor: colors.primary}} /></View> : null}
+            {percent > 0 && percent < 100 ? <Progress percent={percent} style={styles.track} /> : null}
           </View>
-          <View style={{flex: 1, marginLeft: em(0.75)}}>
-            <T color={colors.white} numberOfLines={1}>{displayName(item, false)}</T>
+          <View style={{flex: 1, marginLeft: em(1)}}>
+            <T weight={700} color={colors.white} numberOfLines={1}>{displayName(item, false)}</T>
             <View style={{flexDirection: 'row'}}>
               <MediaInfo item={item} ends={false} style={{marginVertical: 4}} />
             </View>
@@ -133,14 +147,14 @@ export default function Details({route, navigation}) {
   const named = type => people.filter(p => p.Type === type).map(p => p.Name).join(', ');
   const cast = people.filter(p => p.Type !== 'GuestStar').slice(0, 24);
   const guests = people.filter(p => p.Type === 'GuestStar').slice(0, 24);
-  const poster = it.Type === 'Episode' ? cardImage(it, 'backdrop', POSTER, 236, true) : cardImage(it, 'portrait', POSTER, POSTER * 1.5);
-  const posterHeight = it.Type === 'Episode' ? 236 : it.Type === 'Playlist' ? POSTER : POSTER * 1.5;
+  const chips = it.Type === 'Person' ? [] : qualities(video, audios, subtitles);
   const details = [
-    it.GenreItems?.length && ['Genres', it.GenreItems.map(g => g.Name).join(', ')],
+    it.GenreItems?.length && ['Genres', it.GenreItems.map(g => g.Name).slice(0, 3).join(', ')],
     named('Director') && ['Director', named('Director')],
     named('Writer') && ['Writers', named('Writer')],
     it.Studios?.length && ['Studios', it.Studios.map(s => s.Name).slice(0, 4).join(', ')],
   ].filter(Boolean);
+  const facts = details.length || video || audios.length || subtitles.length;
   const menuItems = [
     canResume && {id: 'start', title: 'Play from beginning', icon: 'replay'},
     it.SeriesId && it.Type !== 'Series' && {id: 'series', title: 'Go to series', icon: 'tv'},
@@ -160,62 +174,59 @@ export default function Details({route, navigation}) {
       <ScrollView contentContainerStyle={{paddingBottom: em(3)}}>
         <Header title="" />
         <View style={styles.top}>
-          <View style={[styles.poster, {height: posterHeight}, !poster && {backgroundColor: cardBackgrounds[0]}]}>
-            {poster ? <Image source={{uri: poster}} style={{width: POSTER, height: posterHeight}} resizeMode="cover" /> : <Icon name="movie" size={6} />}
-            {!it.IsFolder && it.UserData?.PlayedPercentage > 0 && it.UserData.PlayedPercentage < 100
-              ? <View style={styles.track}><View style={{height: '100%', width: `${it.UserData.PlayedPercentage}%`, backgroundColor: colors.primary}} /></View> : null}
-          </View>
           <View style={styles.info}>
+            {chips.length ? <View style={{flexDirection: 'row', marginBottom: em(0.7)}}>{chips.map(c => <Chip key={c} text={c} />)}</View> : null}
             {it.SeriesName && it.Type !== 'Series' ? (
               <>
-                <T size={1.8} color={colors.white} numberOfLines={1}>{it.SeriesName}</T>
-                <T size={1.17} color={colors.white} bold numberOfLines={1} style={{marginVertical: em(0.4)}}>
-                  {it.Type === 'Episode' && it.SeasonName ? `${it.SeasonName} - ` : ''}{displayName(it, false)}
+                <Title item={it} name={it.SeriesName} height={130} size={3.4} />
+                <T size={1.35} weight={700} color={colors.white} numberOfLines={1} style={{marginTop: em(0.4)}}>
+                  {it.Type === 'Episode' && it.SeasonName ? `${it.SeasonName} · ` : ''}{displayName(it, false)}
                 </T>
               </>
-            ) : <T size={2} color={colors.white} bold numberOfLines={2}>{it.Name}</T>}
-            {it.OriginalTitle && it.OriginalTitle !== it.Name ? <T numberOfLines={1}>{it.OriginalTitle}</T> : null}
-            <MediaInfo item={it} style={{marginTop: em(0.5)}} />
+            ) : <Title item={it} name={it.Name} height={170} size={it.Name.length > 22 ? 3 : 4.6} />}
+            {it.OriginalTitle && it.OriginalTitle !== it.Name ? <T numberOfLines={1} style={{marginTop: 6}}>{it.OriginalTitle}</T> : null}
+            <MediaInfo item={it} style={{marginTop: em(0.6)}} />
+            {it.Taglines?.[0] ? <T size={1.05} weight={600} color={colors.white} style={{marginTop: em(0.6)}}>{it.Taglines[0]}</T> : null}
+            {it.Overview ? <T color="rgba(255,255,255,0.8)" numberOfLines={4} style={{marginTop: em(0.5), lineHeight: em(1.45)}}>{it.Overview.replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, '')}</T> : null}
             <View style={styles.buttons}>
-              {playable ? <DetailButton onLabel={setButtonLabel} icon="play-arrow" label={canResume ? 'Resume' : 'Play'} text={canResume ? `Resume · ${duration(it.RunTimeTicks - resumeTicks(it))} left` : 'Play'} preferred onPress={() => play(it, options)} /> : null}
-              {canResume ? <DetailButton onLabel={setButtonLabel} icon="replay" label="Play from beginning" onPress={() => play(it, {resume: false, ...options})} /> : null}
+              {playable ? <Button submit icon="play-arrow" title={canResume ? 'Resume' : 'Play'} preferred onPress={() => play(it, options)} style={{marginRight: 14}} /> : null}
+              {canResume ? <Button icon="replay" title="From the start" onPress={() => play(it, {resume: false, ...options})} style={{marginRight: 14}} /> : null}
               {it.LocalTrailerCount > 0 ? <DetailButton onLabel={setButtonLabel} icon="theaters" label="Trailer" onPress={async () => { const t = await api.localTrailers(it.Id).catch(() => []); if (t[0]) play(t[0], {resume: false}); }} /> : null}
               {['Series', 'Season', 'BoxSet', 'Playlist'].includes(it.Type) ? <DetailButton onLabel={setButtonLabel} icon="shuffle" label="Shuffle" onPress={() => play(it, {shuffle: true})} /> : null}
               {playable && it.Type !== 'Playlist' ? <DetailButton onLabel={setButtonLabel} icon="check" label={it.UserData?.Played ? 'Mark unplayed' : 'Mark played'} color={it.UserData?.Played ? colors.primary : undefined} onPress={() => changed(api.setPlayed(it.Id, !it.UserData?.Played))} /> : null}
               <DetailButton onLabel={setButtonLabel} icon="favorite" label={it.UserData?.IsFavorite ? 'Remove from favorites' : 'Add to favorites'} preferred={!playable} color={it.UserData?.IsFavorite ? '#e5484d' : undefined} onPress={() => changed(api.setFavorite(it.Id, !it.UserData?.IsFavorite))} />
               <DetailButton onLabel={setButtonLabel} icon="more-vert" label="More" onPress={() => setMenu(true)} />
-              <T style={{marginLeft: em(0.4)}}>{buttonLabel}</T>
+              <T weight={600} color={colors.white} style={{marginLeft: em(0.5)}}>{buttonLabel}</T>
             </View>
-            {it.MediaSources?.length > 1 ? (
-              <Select label="Version" value={source?.Name ?? ''} items={it.MediaSources.map((s, i) => ({id: s.Id, i, title: s.Name, selected: i === version}))}
-                onSelect={i => { setVersion(i.i); setAudio(null); setSubtitle(null); }} />
-            ) : null}
-            {video ? <View style={styles.fact}><T style={{width: 150}}>Video</T><T color={colors.text} numberOfLines={1} style={{flex: 1}}>{video.DisplayTitle}</T></View> : null}
-            {audios.length > 1 ? (
-              <Select label="Audio" value={languageName(audios.find(s => s.Index === (audio ?? source.DefaultAudioStreamIndex)) ?? audios[0])}
-                items={audios.map(s => ({id: String(s.Index), index: s.Index, title: languageName(s), selected: s.Index === (audio ?? source.DefaultAudioStreamIndex)}))} onSelect={i => setAudio(i.index)} />
-            ) : audios.length ? <View style={styles.fact}><T style={{width: 150}}>Audio</T><T color={colors.text}>{languageName(audios[0])}</T></View> : null}
-            {subtitles.length ? (
-              <Select label="Subtitles" value={languageName(subtitles.find(s => s.Index === (subtitle ?? source.DefaultSubtitleStreamIndex)) ?? {Title: 'Off'})}
-                items={[{id: '-1', index: -1, title: 'Off', selected: (subtitle ?? source.DefaultSubtitleStreamIndex ?? -1) === -1},
-                  ...subtitles.map(s => ({id: String(s.Index), index: s.Index, title: languageName(s), selected: s.Index === (subtitle ?? source.DefaultSubtitleStreamIndex)}))]} onSelect={i => setSubtitle(i.index)} />
-            ) : null}
-            {it.Taglines?.[0] ? <T size={1.17} color={colors.text} style={{marginTop: em(0.5)}}>{it.Taglines[0]}</T> : null}
-            {it.Overview ? <T color={colors.text} numberOfLines={12} style={{marginTop: em(0.5), lineHeight: em(1.4)}}>{it.Overview.replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, '')}</T> : null}
-            <View style={{marginTop: em(0.6)}}>
-              {details.map(([label, value]) => (
-                <View key={label} style={styles.fact}><T style={{width: 150}}>{label}</T><T color={colors.text} numberOfLines={2} style={{flex: 1}}>{value}</T></View>
-              ))}
-            </View>
-            {next.length ? (
-              <View style={{marginTop: em(0.8)}}>
-                <T size={1.5} color={colors.text}>Next Up</T>
-                <View style={{marginLeft: -24, flexDirection: 'row'}}><Card item={next[0]} shape="backdrop" own onPress={open} /></View>
+            {canResume && it.RunTimeTicks ? (
+              <View style={{flexDirection: 'row', alignItems: 'center', marginTop: em(0.2)}}>
+                <Progress percent={it.UserData?.PlayedPercentage ?? 0} width={300} />
+                <T size={0.78} color="rgba(255,255,255,0.65)" style={{marginLeft: em(0.6)}}>{duration(it.RunTimeTicks - resumeTicks(it))} left</T>
               </View>
             ) : null}
-            {episodeList.length ? <View style={{marginTop: em(0.8), marginLeft: -em(0.5)}}>{episodeList.map(e => <EpisodeRow key={e.Id} item={e} onPress={open} />)}</View> : null}
           </View>
+          {facts ? (
+            <View style={styles.panel}>
+              {details.map(([label, value]) => <Fact key={label} label={label} value={value} />)}
+              {it.MediaSources?.length > 1 ? (
+                <Select label="Version" value={source?.Name ?? ''} items={it.MediaSources.map((v, i) => ({id: v.Id, i, title: v.Name, selected: i === version}))}
+                  onSelect={i => { setVersion(i.i); setAudio(null); setSubtitle(null); }} />
+              ) : null}
+              {video ? <Fact label="Video" value={video.DisplayTitle} /> : null}
+              {audios.length > 1 ? (
+                <Select label="Audio" value={languageName(audios.find(a => a.Index === (audio ?? source.DefaultAudioStreamIndex)) ?? audios[0])}
+                  items={audios.map(a => ({id: String(a.Index), index: a.Index, title: languageName(a), selected: a.Index === (audio ?? source.DefaultAudioStreamIndex)}))} onSelect={i => setAudio(i.index)} />
+              ) : audios.length ? <Fact label="Audio" value={languageName(audios[0])} /> : null}
+              {subtitles.length ? (
+                <Select label="Subtitles" value={languageName(subtitles.find(x => x.Index === (subtitle ?? source.DefaultSubtitleStreamIndex)) ?? {Title: 'Off'})}
+                  items={[{id: '-1', index: -1, title: 'Off', selected: (subtitle ?? source.DefaultSubtitleStreamIndex ?? -1) === -1},
+                    ...subtitles.map(x => ({id: String(x.Index), index: x.Index, title: languageName(x), selected: x.Index === (subtitle ?? source.DefaultSubtitleStreamIndex)}))]} onSelect={i => setSubtitle(i.index)} />
+              ) : null}
+            </View>
+          ) : null}
         </View>
+        {next.length ? <CardRow title="Next Up" items={next.slice(0, 1)} shape="backdrop" own onPress={open} /> : null}
+        {episodeList.length ? <View style={{marginTop: em(0.6), paddingHorizontal: PAD - em(0.5)}}>{episodeList.map(e => <EpisodeRow key={e.Id} item={e} onPress={open} />)}</View> : null}
         <CardRow title="Seasons" items={seasonList} lines={s => [s.Name]} onPress={open} />
         <CardRow title="Items" items={children} onPress={open} />
         <CardRow title={`More from ${it.SeasonName ?? 'this season'}`} items={more} shape="backdrop" own lines={e => [displayName(e, false)]} onPress={open} />
@@ -234,15 +245,15 @@ export default function Details({route, navigation}) {
 }
 
 const styles = StyleSheet.create({
-  top: {paddingLeft: LEFT, paddingRight: PAD, minHeight: POSTER * 1.5 + 20, paddingTop: em(0.3)},
-  poster: {position: 'absolute', left: PAD, top: em(0.3), width: POSTER, borderRadius: 16, overflow: 'hidden', backgroundColor: colors.card, alignItems: 'center', justifyContent: 'center'},
-  info: {flex: 1},
-  buttons: {flexDirection: 'row', alignItems: 'center', marginTop: em(0.8), marginBottom: em(0.9)},
-  button: {flexDirection: 'row', alignItems: 'center', justifyContent: 'center', width: 68, height: 68, borderRadius: 34, marginRight: 14, backgroundColor: 'rgba(255,255,255,0.14)'},
-  mainButton: {width: 'auto', paddingLeft: em(0.8), paddingRight: em(1.1), backgroundColor: 'rgba(255,255,255,0.9)'},
-  select: {backgroundColor: 'rgba(255,255,255,0.12)', borderRadius: 12, paddingHorizontal: em(0.6), paddingVertical: em(0.3), minWidth: 420, maxWidth: 900},
-  fact: {flexDirection: 'row', marginBottom: em(0.3)},
-  track: {position: 'absolute', left: 0, right: 0, bottom: 0, height: em(0.28), backgroundColor: 'rgba(51,51,51,0.8)'},
-  episode: {flexDirection: 'row', alignItems: 'center', padding: em(0.4), borderRadius: 18, marginBottom: 6},
-  episodePicture: {width: 308, height: 177, borderWidth: 4, borderColor: 'transparent', borderRadius: 14, overflow: 'hidden', backgroundColor: colors.card, alignItems: 'center', justifyContent: 'center'},
+  top: {flexDirection: 'row', alignItems: 'flex-start', paddingHorizontal: PAD, paddingTop: em(1.2), minHeight: 700},
+  info: {width: WIDTH - 2 * PAD - PANEL - 80},
+  buttons: {flexDirection: 'row', alignItems: 'center', marginTop: em(1), marginBottom: em(0.6)},
+  round: {width: 68, height: 68, borderRadius: 34, marginHorizontal: 0, marginRight: 14},
+  panel: {position: 'absolute', right: PAD, top: em(4), width: PANEL, padding: em(0.9), borderRadius: 28, backgroundColor: 'rgba(18,18,20,0.88)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.12)', boxShadow: '0 24px 60px rgba(0,0,0,0.45)'},
+  fact: {flexDirection: 'row', alignItems: 'center', paddingVertical: em(0.28)},
+  factLabel: {width: 140},
+  select: {borderRadius: 14, paddingHorizontal: 12, marginHorizontal: -12},
+  track: {position: 'absolute', left: 12, right: 12, bottom: 10},
+  episode: {flexDirection: 'row', alignItems: 'center', padding: em(0.5), borderRadius: 24, marginBottom: 6},
+  episodePicture: {width: 300, height: 169, borderRadius: 18, overflow: 'hidden', backgroundColor: colors.card, alignItems: 'center', justifyContent: 'center'},
 });
