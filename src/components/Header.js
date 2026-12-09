@@ -10,13 +10,13 @@ import {timeOfDay} from '../format';
 import {colors, em, PAD} from '../theme';
 import {Icon, IconButton, T} from './ui';
 
-export function Clock() {
+export function Clock({size = 1}) {
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
     const t = setInterval(() => setNow(new Date()), 15000);
     return () => clearInterval(t);
   }, []);
-  return <T weight={700} color={colors.white} style={{marginLeft: em(0.6)}}>{timeOfDay(now)}</T>;
+  return <T size={size} weight={700} color={colors.white} style={{marginLeft: em(0.6)}}>{timeOfDay(now)}</T>;
 }
 
 // The current tab is a white pill; the focused one is blue
