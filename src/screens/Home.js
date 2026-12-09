@@ -3,14 +3,17 @@
 import React, {createContext, memo, useCallback, useContext, useEffect, useRef, useState} from 'react';
 import {Animated, Image, ScrollView, StyleSheet, View} from 'react-native';
 import {useQueries, useQuery} from '@tanstack/react-query';
+import {useNavigation} from '@react-navigation/native';
 import * as api from '../api';
 import {CardRow} from '../components/Card';
 import {Header} from '../components/Header';
 import MediaInfo from '../components/MediaInfo';
-import {Button, Message, Page, Spinner, T} from '../components/ui';
-import {displayName} from '../format';
-import {backdrop, logo} from '../images';
-import {colors, em, PAD} from '../theme';
+import Title from '../components/Title';
+import {Button, Chip, Message, Page, Progress, Spinner, T} from '../components/ui';
+import {displayName, duration} from '../format';
+import {resumeTicks} from '../playback';
+import {backdrop} from '../images';
+import {colors, em, HEIGHT, PAD, WIDTH} from '../theme';
 import {useOpen} from '../nav';
 
 // A row moves to the top of the list when it gets the focus: whole rows, never half of one
@@ -19,7 +22,7 @@ function Row({id, onFocus, ...props}) {
   const rows = useContext(Rows_);
   return (
     <View onLayout={e => rows.place(id, e.nativeEvent.layout.y)}>
-      <CardRow {...props} onFocus={it => { rows.focus(id); onFocus(it); }} />
+      <CardRow {...props} onFocus={it => { rows.focus(id); onFocus({...it, kicker: props.title}); }} />
     </View>
   );
 }
@@ -31,7 +34,7 @@ function HomeTab({onFocus}) {
   const views = useQuery({queryKey: ['home', 'views'], queryFn: api.userViews});
   const resume = useQuery({queryKey: ['home', 'resume'], queryFn: api.resumeItems});
   const next = useQuery({queryKey: ['home', 'nextup'], queryFn: () => api.nextUp()});
-  const latestViews = (views.data ?? []).filter(v => !['playlists', 'boxsets'].includes(v.CollectionType));
+  const latestViews = (views.data ?? []).filter(v => !['playlists', 'boxsets', 'livetv'].includes(v.CollectionType));
   const latest = useQueries({queries: latestViews.map(v => ({queryKey: ['home', 'latest', v.Id], queryFn: () => api.latestItems(v.Id)}))});
   if (views.error) {
     return (
@@ -94,48 +97,32 @@ function Backdrop({uri}) {
       {layers.map(u => <Layer key={u} uri={u} onShown={shown} />)}
       <View style={[StyleSheet.absoluteFill, styles.fromLeft]} />
       <View style={[StyleSheet.absoluteFill, styles.fromBottom]} />
+      <View style={[StyleSheet.absoluteFill, styles.fromTop]} />
     </View>
   );
 }
 
-// The title as its logo, as wide as it is
-function Title({item}) {
-  const uri = logo(item);
-  const [size, setSize] = useState(null);
-  const [failed, setFailed] = useState(false);
-  if (uri && !failed) {
-    const height = size ? Math.min(LOGO_HEIGHT, LOGO_WIDTH * size.height / size.width) : LOGO_HEIGHT;
-    return (
-      <View style={{height: LOGO_HEIGHT, justifyContent: 'flex-end'}}>
-        <Image source={{uri}} resizeMode="contain" accessibilityLabel={item.SeriesName ?? item.Name} onError={() => setFailed(true)}
-          onLoad={e => setSize(e.nativeEvent.source)}
-          style={{height, width: size ? height * size.width / size.height : LOGO_WIDTH, opacity: size ? 1 : 0.01}} />
-      </View>
-    );
-  }
-  return <T size={2.4} bold color={colors.white} numberOfLines={1}>{item.SeriesName ?? item.Name}</T>;
-}
-
-// What the focus is on
+// What the focus is on: where it is from, its title, a line of facts and the start of its story
 function Preview({item}) {
   if (!item) return <View style={styles.preview} />;
   const it = item.preview && item.library ? item.preview : item;
-  const genres = (it.Genres ?? []).slice(0, 3).join(' · ');
+  const genres = (it.Genres ?? []).slice(0, 3).join(', ');
+  const left = !it.IsFolder && resumeTicks(it) > 0 && it.RunTimeTicks ? it.RunTimeTicks - resumeTicks(it) : 0;
+  const kicker = item.library ? (item.preview ? `New in ${item.Name}` : 'Library') : item.kicker;
   return (
     <View style={styles.preview}>
-      {item.library ? (
-        <>
-          <T size={1} bold color={colors.primary} style={styles.kicker}>{item.preview ? `NEW IN ${item.Name.toUpperCase()}` : 'LIBRARY'}</T>
-          {item.preview ? null : <T size={2.4} bold color={colors.white} numberOfLines={1}>{item.Name}</T>}
-        </>
-      ) : null}
-      {item.library && !item.preview ? null : <Title key={it.Id} item={it} />}
-      {it.SeriesName ? <T size={1.2} color={colors.white} numberOfLines={1} style={{marginTop: em(0.3)}}>{displayName(it)}</T> : null}
+      <View style={{flexDirection: 'row', alignItems: 'center', marginBottom: em(0.6)}}>
+        {kicker ? <Chip text={kicker.toUpperCase()} color={colors.primary} /> : null}
+        {left ? <T size={0.86} weight={700} color={colors.white} style={{marginLeft: 6}}>{duration(left)} left</T> : null}
+      </View>
+      {item.library && !item.preview ? <T size={5} weight={900} color={colors.white} numberOfLines={1} style={{letterSpacing: -4}}>{item.Name}</T> : <Title key={it.Id} item={it} />}
+      {it.SeriesName ? <T size={1.3} weight={700} color={colors.white} numberOfLines={1} style={{marginTop: em(0.35)}}>{displayName(it)}</T> : null}
       <View style={styles.facts}>
         <MediaInfo item={it} />
-        {genres ? <T numberOfLines={1} style={{flexShrink: 1}}>{genres}</T> : null}
+        {genres ? <T numberOfLines={1} color="rgba(255,255,255,0.7)" style={{flexShrink: 1}}>{genres}</T> : null}
       </View>
-      {it.Overview ? <T numberOfLines={it.SeriesName ? 2 : 3} style={styles.overview}>{it.Overview.replace(/<[^>]+>/g, ' ')}</T> : null}
+      {left ? <Progress percent={it.UserData?.PlayedPercentage ?? 0} width={320} style={{marginTop: em(0.6)}} /> : null}
+      {it.Overview ? <T numberOfLines={2} style={styles.overview}>{it.Overview.replace(/<[^>]+>/g, ' ')}</T> : null}
     </View>
   );
 }
@@ -150,6 +137,17 @@ export default function Home() {
     timer.current = setTimeout(() => setItem(it), 250);
   }, []);
   useEffect(() => () => clearTimeout(timer.current), []);
+  const navigation = useNavigation();
+  const views = useQuery({queryKey: ['home', 'views'], queryFn: api.userViews});
+  const live = useQuery({queryKey: ['live', 'has'], queryFn: api.hasLiveTv});
+  const shortcuts = (views.data ?? []).filter(v => ['movies', 'tvshows'].includes(v.CollectionType)).slice(0, 3);
+  const tabs = [{name: 'Home'}, ...shortcuts.map(v => ({name: v.Name, view: v})), ...(live.data ? [{name: 'Live TV', live: true}] : []), {name: 'Favorites', favorites: true}];
+  const onTab = i => {
+    const t = tabs[i];
+    if (t.view) navigation.push('Library', {view: t.view});
+    else if (t.live) navigation.push('LiveTv');
+    else { setTab(t.favorites ? 1 : 0); setItem(null); }
+  };
   const scroller = useRef(null);
   const rows = useRef(null);
   if (!rows.current) {
@@ -163,7 +161,7 @@ export default function Home() {
   return (
     <Page>
       <Backdrop uri={uri} />
-      <Header home tabs={['Home', 'Favorites']} selected={tab} onSelect={t => { setTab(t); setItem(null); }} />
+      <Header home tabs={tabs.map(t => t.name)} selected={tab === 1 ? tabs.length - 1 : 0} onSelect={onTab} />
       <Preview item={item} />
       <Rows_.Provider value={rows.current}>
         <ScrollView ref={scroller} key={tab} style={{flex: 1}} contentContainerStyle={{paddingBottom: 600}}>
@@ -174,13 +172,12 @@ export default function Home() {
   );
 }
 
-const LOGO_WIDTH = 640, LOGO_HEIGHT = 150;
 const styles = StyleSheet.create({
-  backdrop: {position: 'absolute', right: 0, top: 0, width: 1440, height: 810},
-  fromLeft: {experimental_backgroundImage: 'linear-gradient(90deg, rgba(16,16,16,1) 0%, rgba(16,16,16,0.6) 35%, rgba(16,16,16,0) 75%)'},
-  fromBottom: {experimental_backgroundImage: 'linear-gradient(0deg, rgba(16,16,16,1) 0%, rgba(16,16,16,0.85) 30%, rgba(16,16,16,0) 65%)'},
-  preview: {height: 400, paddingLeft: PAD, width: 1100, justifyContent: 'flex-end', paddingBottom: em(0.6)},
-  kicker: {letterSpacing: 3, marginBottom: em(0.3)},
-  facts: {flexDirection: 'row', alignItems: 'center', marginTop: em(0.5)},
-  overview: {marginTop: em(0.5), lineHeight: em(1.45), color: colors.text},
+  backdrop: {position: 'absolute', left: 0, top: 0, width: WIDTH, height: HEIGHT},
+  fromLeft: {experimental_backgroundImage: 'linear-gradient(90deg, rgba(11,11,12,0.92) 0%, rgba(11,11,12,0.55) 35%, rgba(11,11,12,0) 65%)'},
+  fromBottom: {experimental_backgroundImage: 'linear-gradient(0deg, rgba(11,11,12,1) 0%, rgba(11,11,12,0.8) 32%, rgba(11,11,12,0) 60%)'},
+  fromTop: {experimental_backgroundImage: 'linear-gradient(180deg, rgba(11,11,12,0.6) 0%, rgba(11,11,12,0) 18%)'},
+  preview: {height: 500, paddingLeft: PAD, width: 1150, justifyContent: 'flex-end', paddingBottom: em(0.9)},
+  facts: {flexDirection: 'row', alignItems: 'center', marginTop: em(0.55)},
+  overview: {marginTop: em(0.55), lineHeight: em(1.45), color: 'rgba(255,255,255,0.8)', width: 900},
 });
