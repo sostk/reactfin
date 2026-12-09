@@ -30,7 +30,7 @@ export default function App({launchParams}) {
       // {"demo": "<address>"}: another server with a "demo" user without a password, for tests)
       const demo = launchParams?.demo === true ? DEMO : launchParams?.demo;
       const current = getState().servers.find(x => x.id === getState().currentId);
-      if (demo && (!current || (demo !== DEMO && current.url !== demo))) {
+      if (demo && (!current?.token || (demo !== DEMO && current.url !== demo))) {
         const server = await api.findServer(demo);
         if (server) await api.signIn(server, 'demo', '').catch(e => console.warn('demo', e.message));
       }
