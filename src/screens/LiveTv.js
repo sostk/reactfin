@@ -3,23 +3,27 @@
 import React, {memo, useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {FlatList, Image, Pressable, StyleSheet, View} from 'react-native';
 import {useQuery} from '@tanstack/react-query';
-import {useNavigation} from '@react-navigation/native';
+import {useIsFocused, useNavigation} from '@react-navigation/native';
+import {Video} from 'react-native-webos-core';
 import * as api from '../api';
 import {Card} from '../components/Card';
 import {Header} from '../components/Header';
 import {Chip, Message, Page, Progress, Spinner, T} from '../components/ui';
 import {timeOfDay} from '../format';
 import {cardImage} from '../images';
-import {colors, em, FOCUS, glass, PAD, WIDTH} from '../theme';
+import {colors, em, glass, PAD, WIDTH} from '../theme';
 import {useOpen} from '../nav';
+import {needsRelay, negotiate, relayHeaders} from '../playback';
 
 const HOURS = 2.5; // shown in the guide
 const CHANNEL = 300; // the guide's channel column
 const ROW = 96;
 const SPAN = WIDTH - 2 * PAD - CHANNEL - 20;
 const PX = SPAN / (HOURS * 60); // a minute
-const COLUMNS = 5;
-const TILE = Math.floor((WIDTH - 2 * PAD) / COLUMNS);
+const LIST = 1060; // the channel list; the preview at its right
+const PANEL = WIDTH - 2 * PAD - LIST - 48;
+const LINE = 104; // a channel in the list
+const PREVIEW_AFTER = 2000; // ms of focus on a channel before its preview plays
 
 const logo = (ch, height = 120) => (ch?.ImageTags?.Primary ? api.imageUrl(ch.Id, 'Primary', ch.ImageTags.Primary, {height, format: 'Png'}) : null);
 const date = s => new Date(s);
@@ -135,22 +139,108 @@ function Guide({channels, programs, start, onFocus, onPlay}) {
   );
 }
 
-function ChannelTile({channel, onFocus, onPress, preferred}) {
+// a channel in the list: logo, number and name, what is on and how far along it is
+const ChannelRow = memo(function ChannelRow({channel, onFocus, onPress, preferred}) {
   const now = channel.CurrentProgram;
+  const done = now ? Math.max(0, Math.min(100, (Date.now() - date(now.StartDate)) / (date(now.EndDate) - date(now.StartDate)) * 100)) : 0;
   return (
-    <Pressable onFocus={() => onFocus(channel, now)} onPress={() => onPress(channel)} hasTVPreferredFocus={preferred} accessibilityLabel={channel.Name}
-      style={{width: TILE, paddingHorizontal: 14, marginBottom: em(0.9)}}>
+    <Pressable onFocus={() => onFocus(channel)} onPress={() => onPress(channel)} hasTVPreferredFocus={preferred} accessibilityLabel={channel.Name}
+      style={({focused}) => [styles.channelRow, focused && styles.channelFocused]}>
       {({focused}) => (
         <>
-          <View style={[styles.tile, focused && FOCUS]}>
-            <Logo channel={channel} size={96} />
-            {channel.ChannelNumber ? <View style={styles.number}><T size={0.63} weight={800} color={colors.white}>{channel.ChannelNumber}</T></View> : null}
-            <T size={0.7} numberOfLines={1} color="rgba(255,255,255,0.75)" style={styles.tileNow}>{now ? `Now: ${now.Name}` : 'No guide information'}</T>
+          <T size={0.86} weight={800} color={focused ? 'rgba(11,11,12,0.5)' : 'rgba(255,255,255,0.4)'} style={{width: 76}}>{channel.ChannelNumber ?? ''}</T>
+          <Logo channel={channel} size={68} />
+          <View style={{flex: 1, marginLeft: 20}}>
+            <T size={0.95} weight={800} numberOfLines={1} color={focused ? '#0b0b0c' : colors.white}>{channel.Name}</T>
+            <T size={0.75} numberOfLines={1} color={focused ? 'rgba(11,11,12,0.6)' : 'rgba(255,255,255,0.55)'}>{now ? now.Name : 'No guide information'}</T>
           </View>
-          <T size={0.82} weight={700} numberOfLines={1} color={focused ? colors.white : 'rgba(255,255,255,0.78)'} style={{marginTop: focused ? 22 : 14}}>{channel.Name}</T>
+          {now ? (
+            <View style={{width: 180, alignItems: 'flex-end'}}>
+              <T size={0.68} weight={700} color={focused ? 'rgba(11,11,12,0.6)' : 'rgba(255,255,255,0.5)'}>{span(now)}</T>
+              <View style={[styles.rowBar, focused && {backgroundColor: 'rgba(11,11,12,0.15)'}]}><View style={{width: `${done}%`, height: '100%', borderRadius: 3, backgroundColor: colors.live}} /></View>
+            </View>
+          ) : null}
         </>
       )}
     </Pressable>
+  );
+});
+
+// The picture of the focused channel, once the focus has rested on it; what it shows below
+function ChannelPreview({channel, play, active}) {
+  const [stream, setStream] = useState(null);
+  const [failed, setFailed] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+  const id = active && play ? play.Id : null;
+  useEffect(() => {
+    setStream(null);
+    setFailed(false);
+    setLoaded(false);
+    if (!id) return undefined;
+    let gone = false, opened = null;
+    const give = s => { // the tuner and the conversion are given back when the preview ends
+      if (s?.source.LiveStreamId) api.closeLiveStream(s.source.LiveStreamId).catch(() => {});
+      if (s?.method === 'Transcode') api.stopEncoding(s.playSessionId).catch(() => {});
+    };
+    negotiate(id, {own: false}).then(s => {
+      if (gone) { give(s); return; }
+      opened = s;
+      setStream(s);
+    }, () => !gone && setFailed(true));
+    return () => { gone = true; give(opened); };
+  }, [id]);
+  const now = channel?.CurrentProgram;
+  const done = now ? Math.max(0, Math.min(100, (Date.now() - date(now.StartDate)) / (date(now.EndDate) - date(now.StartDate)) * 100)) : 0;
+  if (!channel) return <View style={styles.panel} />;
+  return (
+    <View style={styles.panel}>
+      <View style={styles.screen}>
+        {stream ? (
+          <Video key={stream.playSessionId ?? stream.uri} source={{uri: stream.uri, headers: needsRelay() ? relayHeaders() : undefined}} style={StyleSheet.absoluteFill}
+            resizeMode="contain" loadTimeout={30000} onLoad={() => setLoaded(true)} onError={() => { setStream(null); setFailed(true); }} />
+        ) : null}
+        {!loaded ? (
+          <View style={[StyleSheet.absoluteFill, styles.screenCover]}>
+            <Logo channel={channel} size={120} />
+            <T size={0.75} weight={700} color="rgba(255,255,255,0.5)" style={{marginTop: 16}}>
+              {failed ? 'No preview' : id === channel.Id ? 'Tuning…' : 'Preview in a moment'}
+            </T>
+          </View>
+        ) : null}
+        <View style={styles.badge}><Chip text="● LIVE" color={colors.live} /></View>
+      </View>
+      <T size={0.82} weight={700} color="rgba(255,255,255,0.6)" style={{marginTop: em(0.8)}}>{[channel.ChannelNumber, channel.Name].filter(Boolean).join(' · ')}</T>
+      <T size={1.6} weight={900} numberOfLines={2} color={colors.white} style={{marginTop: 4, letterSpacing: -0.8}}>{now?.Name ?? channel.Name}</T>
+      {now ? (
+        <View style={{flexDirection: 'row', alignItems: 'center', marginTop: em(0.4)}}>
+          <T size={0.8} color="rgba(255,255,255,0.7)">{span(now)}</T>
+          <Progress percent={done} width={180} style={{marginLeft: em(0.6)}} />
+        </View>
+      ) : <T size={0.8} color="rgba(255,255,255,0.5)" style={{marginTop: em(0.4)}}>No guide information</T>}
+      {now?.Overview ? <T size={0.82} numberOfLines={3} color="rgba(255,255,255,0.7)" style={{marginTop: em(0.5), lineHeight: em(1.3)}}>{now.Overview}</T> : null}
+      <T size={0.72} weight={700} color="rgba(255,255,255,0.4)" style={{marginTop: em(0.8)}}>OK to watch full screen</T>
+    </View>
+  );
+}
+
+function Channels({channels, onPlay}) {
+  const active = useIsFocused(); // (no preview while the player is open over this)
+  const [focused, setFocused] = useState(null);
+  const [play, setPlay] = useState(null);
+  const timer = useRef(null);
+  const onFocus = useCallback(channel => {
+    setFocused(channel);
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => setPlay(channel), PREVIEW_AFTER);
+  }, []);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  return (
+    <View style={styles.channels}>
+      <FlatList data={channels} keyExtractor={c => c.Id} style={{width: LIST, flexGrow: 0}} getItemLayout={(_, i) => ({length: LINE, offset: LINE * i, index: i})}
+        contentContainerStyle={{paddingTop: 8, paddingBottom: 400}} initialNumToRender={10} windowSize={5}
+        renderItem={({item, index}) => <ChannelRow channel={item} onFocus={onFocus} onPress={onPlay} preferred={index === 0} />} />
+      <ChannelPreview channel={focused} play={play?.Id === focused?.Id ? play : null} active={active} />
+    </View>
   );
 }
 
@@ -183,10 +273,7 @@ export default function LiveTv() {
   else if (!channels.data.length) body = <Message title="No channels." text="This server has no live TV channels for you." />;
   else if (name === 'Guide') body = <Guide channels={channels.data} programs={programs.data} start={start} onFocus={onFocus} onPlay={onPlay} />;
   else if (name === 'Channels') {
-    body = (
-      <FlatList key="channels" data={channels.data} numColumns={COLUMNS} keyExtractor={c => c.Id} contentContainerStyle={{paddingHorizontal: PAD - 14, paddingTop: 16, paddingBottom: 300}}
-        renderItem={({item, index}) => <ChannelTile channel={item} onFocus={onFocus} onPress={onPlay} preferred={index === 0} />} initialNumToRender={15} windowSize={5} />
-    );
+    body = <Channels channels={channels.data} onPlay={onPlay} />;
   } else {
     body = (
       <FlatList key="recordings" data={recordings.data} numColumns={4} keyExtractor={r => r.Id} contentContainerStyle={{paddingHorizontal: PAD - 16, paddingTop: 16, paddingBottom: 300}}
@@ -196,7 +283,7 @@ export default function LiveTv() {
   return (
     <Page>
       <Header title="Live TV" tabs={ready && channels.data?.length ? tabs : undefined} selected={tab} onSelect={t => { setTab(t); setFocused({}); }} />
-      {name === 'Recordings' ? null : <Preview channel={focused.channel} program={focused.program} />}
+      {name === 'Guide' ? <Preview channel={focused.channel} program={focused.program} /> : null}
       {body}
     </Page>
   );
@@ -215,7 +302,12 @@ const styles = StyleSheet.create({
   liveBlock: {backgroundColor: 'rgba(255,255,255,0.12)'},
   blockFocused: {zIndex: 2, backgroundColor: colors.white, boxShadow: '0 0 0 4px rgba(0,164,220,0.6)'},
   now: {position: 'absolute', top: 0, bottom: 0, width: 2, borderRadius: 1, backgroundColor: 'rgba(0,164,220,0.7)'},
-  tile: {...glass, height: 190, borderRadius: 20, alignItems: 'center', justifyContent: 'center'},
-  number: {position: 'absolute', top: 12, right: 12, paddingHorizontal: 10, paddingVertical: 2, borderRadius: 8, backgroundColor: 'rgba(0,0,0,0.55)'},
-  tileNow: {position: 'absolute', left: 16, right: 16, bottom: 12},
+  channels: {flex: 1, flexDirection: 'row', paddingHorizontal: PAD, paddingTop: em(0.4)},
+  channelRow: {height: LINE - 8, marginBottom: 8, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 24, borderRadius: 24, backgroundColor: 'rgba(255,255,255,0.04)'},
+  channelFocused: {backgroundColor: colors.white, boxShadow: '0 0 0 4px rgba(0,164,220,0.55), 0 16px 40px rgba(0,0,0,0.5)'},
+  rowBar: {width: 140, height: 6, borderRadius: 3, marginTop: 8, overflow: 'hidden', backgroundColor: 'rgba(255,255,255,0.15)'},
+  panel: {width: PANEL, marginLeft: 48, paddingTop: 8},
+  screen: {width: PANEL, height: Math.round(PANEL * 9 / 16), borderRadius: 24, overflow: 'hidden', backgroundColor: '#000', borderWidth: 1, borderColor: 'rgba(255,255,255,0.14)'},
+  screenCover: {alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(24,24,27,1)'},
+  badge: {position: 'absolute', left: 16, top: 16},
 });

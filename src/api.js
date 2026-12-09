@@ -169,6 +169,8 @@ export const recordings = params => request('/LiveTv/Recordings', {params: {user
 export const reportStart = body => request('/Sessions/Playing', {method: 'POST', body});
 export const reportProgress = body => request('/Sessions/Playing/Progress', {method: 'POST', body});
 export const reportStopped = body => request('/Sessions/Playing/Stopped', {method: 'POST', body});
+// a live stream the server opened for the TV (a tuner): given back
+export const closeLiveStream = liveStreamId => request('/LiveStreams/Close', {method: 'POST', params: {liveStreamId}});
 export const stopEncoding = playSessionId => request('/Videos/ActiveEncodings', {method: 'DELETE', params: {deviceId: getState().deviceId, playSessionId}});
 export const mediaSegments = async id => (await request(`/MediaSegments/${id}`, {params: {includeSegmentTypes: ['Intro', 'Outro', 'Recap', 'Preview']}}).catch(() => null))?.Items ?? [];
 export const currentUserId = me;
