@@ -4,23 +4,27 @@ import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {BackHandler, Pressable, StyleSheet, View} from 'react-native';
 import DirectVideo from '@react-native-webos/direct-player';
 import {useQueryClient} from '@tanstack/react-query';
-import {useTVEventHandler, Video} from 'react-native-webos-core';
+import {TVFocusGuideView, useTVEventHandler, Video} from 'react-native-webos-core';
 import * as api from '../api';
+import {Clock} from '../components/Header';
 import MediaInfo from '../components/MediaInfo';
-import {ActionSheet, Button, Icon, Message, Spinner, T} from '../components/ui';
-import {clock, displayName, endsAt, languageName} from '../format';
+import {ActionSheet, Button, Chip, Icon, Message, Spinner, T} from '../components/ui';
+import {clock, displayName, endsAt, languageName, timeOfDay} from '../format';
 import {hasDirectPlayer, needsRelay, negotiate, relayHeaders, rememberRelay, TICKS} from '../playback';
 import {setSetting, useStore} from '../storage';
-import {colors, em, HEIGHT, PAD, WIDTH} from '../theme';
+import {colors, em, glass, HEIGHT, PAD, WIDTH} from '../theme';
 import {QUALITY} from './User';
 
 const HIDE_AFTER = 3000;
 
-function OsdButton({icon, label, onPress, preferred, onFocus, onBlur}) {
+// round: glass, white when focused; `big`: the play button, white always; `on`: blue (a choice is made)
+function OsdButton({icon, label, onPress, preferred, onFocus, onBlur, big, small, on, innerRef, nextFocusRight, nextFocusLeft}) {
+  const size = big ? 104 : small ? 68 : 80;
   return (
-    <Pressable onPress={onPress} hasTVPreferredFocus={preferred} onFocus={onFocus} onBlur={onBlur} accessibilityLabel={label} accessibilityRole="button"
-      style={({focused}) => [styles.osdButton, focused && {transform: [{scale: 1.3}]}]}>
-      {({focused}) => <Icon name={icon} size={1.67} color={focused ? colors.primary : colors.white} />}
+    <Pressable ref={innerRef} nextFocusRight={nextFocusRight} nextFocusLeft={nextFocusLeft} onPress={onPress} hasTVPreferredFocus={preferred} onFocus={onFocus} onBlur={onBlur} accessibilityLabel={label} accessibilityRole="button"
+      style={({focused}) => [styles.osdButton, {width: size, height: size, borderRadius: size / 2}, big ? {backgroundColor: colors.white} : on ? {backgroundColor: colors.primary} : glass,
+        focused && {backgroundColor: colors.white, boxShadow: '0 0 0 4px rgba(0,164,220,0.65)', transform: [{scale: 1.1}]}]}>
+      {({focused}) => <Icon name={icon} size={big ? 2.3 : small ? 1.3 : 1.6} color={big || focused ? '#0b0b0c' : on ? colors.onPrimary : colors.white} />}
     </Pressable>
   );
 }
@@ -47,10 +51,12 @@ export default function Player({navigation, route}) {
   const [ownTexts, setOwnTexts] = useState([]); // the text tracks the direct player found in the file
   const [segments, setSegments] = useState([]);
   const video = useRef(null);
+  const playRef = useRef(null), toolsRef = useRef(null);
   const now = useRef({time: 0, paused: false, attempt: 0, reported: 0}).current;
   const timers = useRef({}).current;
   const live = useRef({});
   const nextId = ids[index + 1];
+  const isLive = item?.Type === 'TvChannel';
 
   // ---- telling the server
 
@@ -64,7 +70,7 @@ export default function Player({navigation, route}) {
     SubtitleStreamIndex: live.current.subtitleIndex ?? undefined,
     PositionTicks: Math.round(now.time * TICKS),
     IsPaused: now.paused,
-    CanSeek: true,
+    CanSeek: live.current.item?.Type !== 'TvChannel',
     RepeatMode: 'RepeatNone',
   });
   const quiet = p => p.catch(e => console.log('report', e.message));
@@ -110,7 +116,9 @@ export default function Player({navigation, route}) {
     let gone = false;
     (async () => {
       try {
-        const it = await api.item(ids[index]);
+        let it = await api.item(ids[index]);
+        // a channel: with what it shows now
+        if (it.Type === 'TvChannel') it = {...it, ...(await api.liveChannel(it.Id).catch(() => ({})))};
         if (gone) return;
         setItem(it);
         setUpNext(null);
@@ -207,11 +215,12 @@ export default function Player({navigation, route}) {
       case 'play': if (now.paused) toggle(); show('pause'); break;
       case 'pause': if (!now.paused) toggle(); show('pause'); break;
       case 'stop': navigation.goBack(); break;
-      case 'rewind': skip(-settings.skipBack); show('slider'); break;
-      case 'fastForward': skip(settings.skipForward); show('slider'); break;
+      case 'rewind': if (!isLive) { skip(-settings.skipBack); show('slider'); } break;
+      case 'fastForward': if (!isLive) { skip(settings.skipForward); show('slider'); } break;
       case 'next': if (nextId) next(); break;
       case 'left': case 'right':
         if (upNext) break;
+        if (isLive) { if (hidden) show('pause'); break; }
         if (hidden || slider) skip(e.eventType === 'left' ? -settings.skipBack : settings.skipForward);
         show('slider');
         break;
@@ -262,6 +271,8 @@ export default function Player({navigation, route}) {
   };
 
   const shown = target ?? time;
+  const program = isLive ? item.CurrentProgram : null;
+  const liveDone = program ? Math.max(0, Math.min(100, (Date.now() - new Date(program.StartDate)) / (new Date(program.EndDate) - new Date(program.StartDate)) * 100)) : 100;
   const segment = !osd && !upNext ? segments.find(s => s.Type !== 'Outro' && time * TICKS >= s.StartTicks && time * TICKS < s.EndTicks - 3 * TICKS) : null;
   const subtitleStreams = stream?.subtitles ?? [];
   const external = subtitleStreams.filter(s => s.uri);
@@ -318,30 +329,48 @@ export default function Player({navigation, route}) {
 
       {osd && item && !error ? (
         <>
-          <View pointerEvents="none" style={styles.topShade}>
-            <T size={1.17} color="#eee" numberOfLines={1} style={{marginLeft: PAD, marginTop: em(1)}}>{item.SeriesName ?? item.Name}</T>
+          <View pointerEvents="none" style={styles.shade} />
+          <View pointerEvents="none" style={styles.top}>
+            <View style={{flex: 1}}>
+              {isLive ? <View style={{flexDirection: 'row', alignItems: 'center', marginBottom: 6}}><Chip text="● LIVE" color={colors.live} /><T weight={700} color="rgba(255,255,255,0.8)">{[item.ChannelNumber, item.Name].filter(Boolean).join(' · ')}</T></View> : null}
+              <T size={1.5} weight={800} color={colors.white} numberOfLines={1}>{isLive ? program?.Name ?? item.Name : item.SeriesName ?? item.Name}</T>
+              <T size={0.9} color="rgba(255,255,255,0.65)" numberOfLines={1}>
+                {isLive ? program ? `${timeOfDay(new Date(program.StartDate))} – ${timeOfDay(new Date(program.EndDate))}` : 'No guide information'
+                  : [item.Type === 'Episode' ? displayName(item) : item.ProductionYear, stream?.direct ? 'Direct play' : 'Transcoding'].filter(Boolean).join(' · ')}
+              </T>
+            </View>
+            <View style={{alignItems: 'flex-end'}}>
+              <Clock />
+              {!isLive && length ? <T size={0.9} color="rgba(255,255,255,0.65)">{endsAt(length - shown)}</T> : null}
+            </View>
           </View>
-          <View style={styles.bottomShade}>
-            <T size={1.17} color={colors.white} numberOfLines={1}>{item.Type === 'Episode' ? displayName(item) : item.Name}</T>
-            <MediaInfo item={item} ends={false} style={{marginTop: 4, marginBottom: em(0.3)}} />
-            <View style={{flexDirection: 'row', alignItems: 'center'}}>
-              <T color={colors.white} style={styles.clock}>{clock(shown)}</T>
+          <View style={styles.bottom}>
+            {isLive ? (
+              <View style={styles.bar}><View style={{height: '100%', width: `${liveDone}%`, borderRadius: 4, backgroundColor: colors.live}} /></View>
+            ) : (
               <Pressable style={styles.slider} hasTVPreferredFocus={osd === 'slider'} onFocus={() => { setSlider(true); show(); }} onBlur={() => setSlider(false)} onPress={pressed(toggle)} accessibilityLabel="Position">
-                <View style={styles.bar}><View style={{height: '100%', width: length ? `${Math.min(100, (shown / length) * 100)}%` : 0, backgroundColor: colors.primary}} /></View>
-                <View style={[styles.thumb, {left: length ? Math.min(1, shown / length) * (SLIDER - 30) : 0}, slider && {transform: [{scale: 1.3}]}]} />
+                <View style={styles.bar}><View style={{height: '100%', borderRadius: 4, width: length ? `${Math.min(100, (shown / length) * 100)}%` : 0, backgroundColor: colors.primary}} /></View>
+                <View style={[styles.thumb, {left: length ? Math.min(1, shown / length) * SLIDER - 14 : -14}, slider && {transform: [{scale: 1.35}], boxShadow: '0 0 0 4px rgba(0,164,220,0.65)'}]} />
               </Pressable>
-              <T color={colors.white} style={[styles.clock, {textAlign: 'right'}]}>{clock(length)}</T>
+            )}
+            <View style={styles.times}>
+              <T weight={600} color="rgba(255,255,255,0.8)">{isLive ? program ? timeOfDay(new Date(program.StartDate)) : '' : clock(shown)}</T>
+              <T weight={600} color="rgba(255,255,255,0.8)">{isLive ? program ? timeOfDay(new Date(program.EndDate)) : '' : length ? `−${clock(Math.max(0, length - shown))}` : ''}</T>
             </View>
             <View style={styles.buttons}>
               {index > 0 ? <OsdButton icon="skip-previous" label="Previous" onFocus={() => show()} onPress={pressed(() => { stopped(); setIndex(i => i - 1); })} /> : null}
-              <OsdButton icon="fast-rewind" label="Rewind" onFocus={() => show()} onPress={pressed(() => skip(-settings.skipBack))} />
-              <OsdButton icon={paused ? 'play-arrow' : 'pause'} label={paused ? 'Play' : 'Pause'} preferred={osd === 'pause'} onFocus={() => show()} onPress={pressed(toggle)} />
-              <OsdButton icon="fast-forward" label="Fast forward" onFocus={() => show()} onPress={pressed(() => skip(settings.skipForward))} />
+              {isLive ? null : <OsdButton icon="fast-rewind" label="Rewind" onFocus={() => show()} onPress={pressed(() => skip(-settings.skipBack))} />}
+              <OsdButton big innerRef={playRef} icon={paused ? 'play-arrow' : 'pause'} label={paused ? 'Play' : 'Pause'} preferred={osd === 'pause'} onFocus={() => show()} onPress={pressed(toggle)} />
+              {isLive ? null : <OsdButton icon="fast-forward" label="Fast forward" onFocus={() => show()} onPress={pressed(() => skip(settings.skipForward))} />}
               {nextId ? <OsdButton icon="skip-next" label="Next" onFocus={() => show()} onPress={pressed(next)} /> : null}
-              <T style={{flex: 1, marginLeft: em(1)}}>{length ? endsAt(length - shown) : ''}</T>
-              {subtitleStreams.length ? <OsdButton icon="closed-caption" label="Subtitles" onFocus={() => show()} onPress={pressed(() => setMenu('subtitles'))} /> : null}
-              {stream?.audio.length > 1 ? <OsdButton icon="audiotrack" label="Audio" onFocus={() => show()} onPress={pressed(() => setMenu('audio'))} /> : null}
-              <OsdButton icon="settings" label="Settings" onFocus={() => show()} onPress={pressed(() => setMenu('quality'))} />
+              {/* (the bar above is nearer than the buttons at the right: Right and Left are told where to go) */}
+              <TVFocusGuideView destinations={[toolsRef]} style={{width: 2, height: 80}} />
+              <View style={styles.tools}>
+                <TVFocusGuideView destinations={[playRef]} style={{width: 2, height: 60}} />
+                {stream?.audio.length > 1 ? <OsdButton small icon="audiotrack" label="Audio" onFocus={() => show()} onPress={pressed(() => setMenu('audio'))} /> : null}
+                {subtitleStreams.length ? <OsdButton small on={subtitleIndex >= 0} icon="closed-caption" label="Subtitles" onFocus={() => show()} onPress={pressed(() => setMenu('subtitles'))} /> : null}
+                <OsdButton small innerRef={toolsRef} icon="settings" label="Settings" onFocus={() => show()} onPress={pressed(() => setMenu('quality'))} />
+              </View>
             </View>
           </View>
         </>
@@ -368,19 +397,20 @@ export default function Player({navigation, route}) {
   );
 }
 
-const SLIDER = WIDTH - 2 * em(1.5) - 2 * 130 - 2 * em(0.4);
+const SLIDER = WIDTH - 2 * PAD;
 const styles = StyleSheet.create({
   root: {flex: 1, backgroundColor: '#000'},
   error: {position: 'absolute', left: 0, top: 0, width: WIDTH, height: HEIGHT, justifyContent: 'center', backgroundColor: colors.bg},
-  topShade: {position: 'absolute', left: 0, top: 0, right: 0, height: em(7.5), experimental_backgroundImage: 'linear-gradient(180deg, rgba(16,16,16,0.75) 0%, rgba(16,16,16,0) 100%)'},
-  bottomShade: {position: 'absolute', left: 0, right: 0, bottom: 0, paddingTop: em(6), paddingBottom: em(1.5), paddingHorizontal: em(1.5),
-    experimental_backgroundImage: 'linear-gradient(0deg, rgba(16,16,16,0.85) 0%, rgba(16,16,16,0) 100%)'},
-  clock: {width: 130},
-  slider: {width: SLIDER, height: em(1.5), marginHorizontal: em(0.4), justifyContent: 'center'},
-  bar: {height: 8, borderRadius: 4, overflow: 'hidden', backgroundColor: 'rgba(255,255,255,0.3)', marginHorizontal: 15},
-  thumb: {position: 'absolute', top: (em(1.5) - 30) / 2, width: 30, height: 30, borderRadius: 15, backgroundColor: colors.primary},
-  buttons: {flexDirection: 'row', alignItems: 'center', marginTop: em(0.25)},
-  osdButton: {padding: em(0.5), marginHorizontal: em(0.29)},
+  shade: {position: 'absolute', left: 0, top: 0, width: WIDTH, height: HEIGHT, experimental_backgroundImage: 'linear-gradient(180deg, rgba(0,0,0,0.7) 0%, rgba(0,0,0,0) 22%, rgba(0,0,0,0) 50%, rgba(0,0,0,0.88) 100%)'},
+  top: {position: 'absolute', left: PAD, right: PAD, top: 52, flexDirection: 'row', alignItems: 'flex-start'},
+  bottom: {position: 'absolute', left: PAD, right: PAD, bottom: 48},
+  slider: {width: SLIDER, height: 40, justifyContent: 'center'},
+  bar: {height: 8, borderRadius: 4, backgroundColor: 'rgba(255,255,255,0.22)', marginVertical: 16},
+  thumb: {position: 'absolute', top: 6, width: 28, height: 28, borderRadius: 14, backgroundColor: colors.white},
+  times: {flexDirection: 'row', justifyContent: 'space-between', marginTop: 4},
+  buttons: {flexDirection: 'row', alignItems: 'center', justifyContent: 'center', marginTop: 8, height: 120},
+  tools: {position: 'absolute', right: 0, flexDirection: 'row', alignItems: 'center'},
+  osdButton: {alignItems: 'center', justifyContent: 'center', marginHorizontal: 12},
   skip: {position: 'absolute', right: 96, bottom: 160},
   upNext: {position: 'absolute', right: em(2), bottom: em(2), width: em(30), padding: em(1), borderRadius: 20, backgroundColor: 'rgba(16,16,16,0.88)'},
 });
