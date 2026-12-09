@@ -6,7 +6,7 @@ import {useInfiniteQuery, useQuery} from '@tanstack/react-query';
 import * as api from '../api';
 import {Card, CardRow} from '../components/Card';
 import {Header} from '../components/Header';
-import {ActionSheet, Button, IconButton, Message, Page, Spinner, T} from '../components/ui';
+import {ActionSheet, Button, Message, Page, Spinner, T} from '../components/ui';
 import {colors, em, HEIGHT, PAD} from '../theme';
 import {useOpen} from '../nav';
 
@@ -17,7 +17,7 @@ const SORTS = [['SortName', 'Name'], ['Random', 'Random'], ['CommunityRating,Sor
 const FILTERS = [['', 'All'], ['IsUnplayed', 'Unplayed'], ['IsPlayed', 'Played'], ['IsResumable', 'Resumable'], ['IsFavorite', 'Favorites']];
 const LETTERS = ['#', ...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'];
 
-function Grid({header, params, shape = 'portrait', own, tools = true, defaultSort = 'SortName', fixed}) {
+function Grid({header, title, params, shape = 'portrait', own, tools = true, defaultSort = 'SortName', fixed}) {
   const open = useOpen();
   const [sort, setSort] = useState(defaultSort);
   const [descending, setDescending] = useState(false);
@@ -54,9 +54,14 @@ function Grid({header, params, shape = 'portrait', own, tools = true, defaultSor
       {header}
       {tools ? (
         <View style={styles.tools}>
-          <T>{list.isPending ? ' ' : total ? total === 1 ? '1 item' : `${total} items` : ' '}</T>
-          <IconButton name="sort" label="Sort" onPress={() => setMenu('sort')} />
-          <IconButton name="filter-list" label="Filter" onPress={() => setMenu('filter')} color={filter ? colors.primary : undefined} />
+          <View style={{flexDirection: 'row', alignItems: 'baseline'}}>
+            <T size={2.6} weight={900} color={colors.white} style={{letterSpacing: -2}}>{title}</T>
+            <T size={1.2} weight={700} color="rgba(255,255,255,0.4)" style={{marginLeft: em(0.6)}}>{list.isPending ? '' : total}</T>
+          </View>
+          <View style={{flexDirection: 'row'}}>
+            <Button icon="sort" title={`Sort: ${SORTS.find(x => x[0] === sort)?.[1] ?? 'Name'}`} onPress={() => setMenu('sort')} style={{marginLeft: 14}} />
+            <Button icon="filter-list" title={filter ? FILTERS.find(x => x[0] === filter)[1] : 'Filter'} onPress={() => setMenu('filter')} style={[{marginLeft: 14}, filter && {backgroundColor: colors.white}]} />
+          </View>
         </View>
       ) : null}
     </>
@@ -64,7 +69,7 @@ function Grid({header, params, shape = 'portrait', own, tools = true, defaultSor
   return (
     <View style={{flex: 1}}>
       <FlatList key={columns} data={data} numColumns={columns} renderItem={renderItem} keyExtractor={(it, i) => `${it.Id}-${i}`}
-        ListHeaderComponent={top} style={{height: HEIGHT}} contentContainerStyle={{paddingBottom: em(3)}} columnWrapperStyle={{paddingLeft: PAD - 15}}
+        ListHeaderComponent={top} style={{height: HEIGHT}} contentContainerStyle={{paddingBottom: em(3)}} columnWrapperStyle={{paddingLeft: PAD - 16}}
         ListEmptyComponent={list.isPending ? <Spinner style={{height: 600}} /> : list.error ? (
           <Message title="The items could not be loaded." text={list.error.message}><Button title="Try again" onPress={() => list.refetch()} /></Message>
         ) : <Message title="Nothing here." />}
@@ -74,8 +79,8 @@ function Grid({header, params, shape = 'portrait', own, tools = true, defaultSor
         <View style={styles.letters}>
           {LETTERS.map(l => (
             <Pressable key={l} onPress={() => setLetter(letter === l ? null : l)} accessibilityLabel={l}
-              style={({focused}) => [styles.letter, focused && {backgroundColor: colors.primary}]}>
-              {({focused}) => <T size={0.75} color={focused ? colors.onPrimary : l === letter ? colors.white : colors.secondary} bold={l === letter}>{l}</T>}
+              style={({focused}) => [styles.letter, l === letter && {backgroundColor: colors.primary}, focused && {backgroundColor: colors.white}]}>
+              {({focused}) => <T size={0.68} weight={800} color={focused ? '#0b0b0c' : l === letter ? colors.onPrimary : 'rgba(255,255,255,0.5)'}>{l}</T>}
             </Pressable>
           ))}
         </View>
@@ -147,16 +152,16 @@ export default function Library({route}) {
   const tabs = useMemo(() => tabsFor(view), [view]);
   const header = <Header title={view.Name} tabs={tabs.length > 1 ? tabs.map(t => t[0]) : undefined} selected={tab} onSelect={setTab} />;
   const [name, what] = tabs[tab];
-  return <Page>{what === 'rows' ? <Rows key={name} header={header} view={view} kind={name} /> : <Grid key={name} header={header} {...what} />}</Page>;
+  return <Page>{what === 'rows' ? <Rows key={name} header={header} view={view} kind={name} /> : <Grid key={name} header={header} title={tabs.length > 1 ? name : view.Name} {...what} />}</Page>;
 }
 
 export function Items({route}) {
   const {title, params, shape} = route.params;
-  return <Page><Grid header={<Header title={title} />} params={params} shape={shape} /></Page>;
+  return <Page><Grid header={<Header title={title} />} title={title} params={params} shape={shape} /></Page>;
 }
 
 const styles = StyleSheet.create({
-  tools: {flexDirection: 'row', alignItems: 'center', justifyContent: 'center', marginBottom: em(0.3)},
-  letters: {position: 'absolute', right: 8, top: 0, height: HEIGHT, width: 46, justifyContent: 'center'},
-  letter: {height: 33, borderRadius: 17, alignItems: 'center', justifyContent: 'center'},
+  tools: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingLeft: PAD, paddingRight: PAD + 60, marginTop: em(0.3), marginBottom: em(0.5)},
+  letters: {position: 'absolute', right: 16, top: 140, bottom: 60, width: 50, justifyContent: 'center', borderRadius: 25, backgroundColor: 'rgba(255,255,255,0.05)'},
+  letter: {height: 29, width: 40, marginHorizontal: 5, borderRadius: 15, alignItems: 'center', justifyContent: 'center'},
 });
