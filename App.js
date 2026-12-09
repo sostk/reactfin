@@ -26,9 +26,12 @@ export default function App({launchParams}) {
   useEffect(() => {
     (async () => {
       await loadState();
-      // launch parameter {"demo": true}: Jellyfin's public demo server, for trying the app out
-      if (launchParams?.demo && !getState().currentId) {
-        const server = await api.findServer(DEMO);
+      // launch parameter {"demo": true}: Jellyfin's public demo server, for trying the app out (or
+      // {"demo": "<address>"}: another server with a "demo" user without a password, for tests)
+      const demo = launchParams?.demo === true ? DEMO : launchParams?.demo;
+      const current = getState().servers.find(x => x.id === getState().currentId);
+      if (demo && (!current || (demo !== DEMO && current.url !== demo))) {
+        const server = await api.findServer(demo);
         if (server) await api.signIn(server, 'demo', '').catch(e => console.warn('demo', e.message));
       }
       setReady(true);
