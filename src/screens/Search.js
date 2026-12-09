@@ -1,16 +1,28 @@
 // Search: a field, then a row per kind of item found; before that, suggestions (search.tsx)
 import React, {useEffect, useState} from 'react';
-import {ScrollView} from 'react-native';
+import {ScrollView, StyleSheet, TextInput, View} from 'react-native';
 import {useQuery} from '@tanstack/react-query';
 import * as api from '../api';
 import {CardRow} from '../components/Card';
 import {Header} from '../components/Header';
-import {Input, Message, Page, Spinner} from '../components/ui';
-import {em, PAD} from '../theme';
+import {Icon, Message, Page, Spinner, T} from '../components/ui';
+import {colors, em, glass, PAD} from '../theme';
 import {useOpen} from '../nav';
 
 const KINDS = [['Movies', 'Movie', 'portrait'], ['Shows', 'Series', 'portrait'], ['Episodes', 'Episode', 'backdrop'], ['Collections', 'BoxSet', 'portrait'],
   ['Videos', 'Video', 'backdrop'], ['Playlists', 'Playlist', 'square'], ['People', 'Person', 'portrait']];
+
+// a wide pill with the magnifier; white edge when focused
+function Field({value, onChangeText}) {
+  const [focused, setFocused] = useState(false);
+  return (
+    <View style={[styles.field, focused && styles.fieldFocused]}>
+      <Icon name="search" size={1.5} color={focused ? colors.primary : 'rgba(255,255,255,0.6)'} />
+      <TextInput value={value} onChangeText={onChangeText} placeholder="Movies, shows, people…" placeholderTextColor="rgba(255,255,255,0.4)" hasTVPreferredFocus
+        returnKeyType="search" autoCapitalize="none" autoCorrect={false} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} style={styles.input} />
+    </View>
+  );
+}
 
 export default function Search() {
   const open = useOpen();
@@ -35,7 +47,9 @@ export default function Search() {
     <Page>
       <ScrollView contentContainerStyle={{paddingBottom: em(3)}}>
         <Header title="Search" />
-        <Input value={text} onChangeText={setText} placeholder="Search" hasTVPreferredFocus returnKeyType="search" style={{marginHorizontal: PAD, marginTop: em(0.5)}} />
+        <Field value={text} onChangeText={setText} />
+        {term && results.data ? <T weight={700} color="rgba(255,255,255,0.55)" style={{marginLeft: PAD + 8, marginTop: em(0.8)}}>
+          {`${results.data.reduce((n, r) => n + r.length, 0)} results for “${term}”`}</T> : null}
         {term ? (
           results.isPending ? <Spinner style={{height: 700}} />
             : results.error ? <Message title="The search failed." text={results.error.message} />
@@ -48,3 +62,9 @@ export default function Search() {
     </Page>
   );
 }
+
+const styles = StyleSheet.create({
+  field: {...glass, flexDirection: 'row', alignItems: 'center', marginHorizontal: PAD, marginTop: em(0.5), height: 96, borderRadius: 48, paddingHorizontal: 36, borderWidth: 3},
+  fieldFocused: {borderColor: colors.white, backgroundColor: 'rgba(44,44,48,0.92)', boxShadow: '0 0 0 6px rgba(0,164,220,0.45)'},
+  input: {flex: 1, marginLeft: 20, fontSize: em(1.3), color: colors.white, fontFamily: 'Noto Sans', fontWeight: '600'},
+});
