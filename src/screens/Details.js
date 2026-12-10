@@ -233,7 +233,7 @@ export default function Details({route, navigation}) {
         <CardRow title="Items" items={children} onPress={open} />
         <CardRow title={`More from ${it.SeasonName ?? 'this season'}`} items={more} shape="backdrop" own lines={e => [displayName(e, false)]} onPress={open} />
         <CardRow title="Filmography" items={works} onPress={open} />
-        <CardRow title="Cast & Crew" items={cast} lines={p => [p.Name, p.Role || p.Type]} onPress={p => navigation.push('Details', {id: p.Id})} />
+        <CardRow title="Cast & Crew" items={cast} shape="square" width={220} round lines={p => [p.Name, p.Role || p.Type]} onPress={p => navigation.push('Details', {id: p.Id})} />
         <CardRow title="Guest Stars" items={guests} lines={p => [p.Name, p.Role || '']} onPress={p => navigation.push('Details', {id: p.Id})} />
         {it.Chapters?.length > 1 && it.Chapters.some(c => c.ImageTag) ? (
           <CardRow title="Scenes" shape="backdrop" lines={c => [c.Name, clock(c.StartPositionTicks / TICKS)]}

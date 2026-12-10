@@ -1,4 +1,4 @@
-// The bar at the top of a page: the logo, or back, home and the title; tabs, as white pills;
+// The bar at the top of a page: the logo, or back and the page's title; tabs, as white pills;
 // search, the user's picture and the clock. On TV it scrolls with the page.
 import React, {useEffect, useRef, useState} from 'react';
 import {TVFocusGuideView} from 'react-native-webos-core';
@@ -57,7 +57,6 @@ export function Header({title, home, tabs, selected, onSelect}) {
         ) : (
           <>
             <IconButton name="arrow-back" label="Back" onPress={() => navigation.goBack()} style={{marginLeft: 0}} />
-            <IconButton name="home" label="Home" onPress={() => navigation.popToTop()} />
             <T size={1.1} weight={700} color={colors.white} numberOfLines={1} style={{marginLeft: em(0.4), flexShrink: 1}}>{title}</T>
           </>
         )}
