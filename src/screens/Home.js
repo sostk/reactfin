@@ -1,7 +1,7 @@
 // Home (hometab.js, homesections.js) and its Favorites tab (favorites.js), under a preview of the
 // focused title. What is being watched comes before the libraries.
 import React, {createContext, memo, useCallback, useContext, useEffect, useRef, useState} from 'react';
-import {Animated, Image, ScrollView, StyleSheet, View} from 'react-native';
+import {Animated, Image, StyleSheet, View} from 'react-native';
 import {useQueries, useQuery} from '@tanstack/react-query';
 import {useNavigation} from '@react-navigation/native';
 import * as api from '../api';
@@ -128,17 +128,18 @@ function Layer({uri, onShown}) {
       onLoad={() => Animated.timing(opacity, {toValue: 1, duration: 350, useNativeDriver: false}).start(() => onShown(uri))} />
   );
 }
-function Backdrop({uri}) {
+function Backdrop({uri, scrolled}) {
   const [layers, setLayers] = useState([]);
   useEffect(() => setLayers(l => (uri ? [...l.filter(u => u !== uri).slice(-1), uri] : [])), [uri]);
   const shown = useCallback(u => setLayers(l => (l.includes(u) ? l.slice(l.indexOf(u)) : l)), []);
   return (
-    <View pointerEvents="none" style={styles.backdrop}>
+    <Animated.View pointerEvents="none" style={[styles.backdrop, {transform: [{translateY: Animated.multiply(scrolled, -1)}],
+      opacity: scrolled.interpolate({inputRange: [0, 450], outputRange: [1, 0], extrapolate: 'clamp'})}]}>
       {layers.map(u => <Layer key={u} uri={u} onShown={shown} />)}
       <View style={[StyleSheet.absoluteFill, styles.fromLeft]} />
       <View style={[StyleSheet.absoluteFill, styles.fromBottom]} />
       <View style={[StyleSheet.absoluteFill, styles.fromTop]} />
-    </View>
+    </Animated.View>
   );
 }
 
@@ -188,25 +189,34 @@ export default function Home() {
     else if (t.live) navigation.push('LiveTv');
     else { setTab(t.favorites ? 1 : 0); setItem(null); }
   };
+  // The picture and the focused title's details scroll with the rows: shown on the first row, gone
+  // past it (a lower row is brought to the top)
   const scroller = useRef(null);
+  const scrolled = useRef(new Animated.Value(0)).current;
   const rows = useRef(null);
   if (!rows.current) {
     const at = {};
     rows.current = {
       place: (id, y) => { at[id] = y; },
-      focus: id => at[id] !== undefined && scroller.current?.scrollTo({y: at[id], animated: true}),
+      focus: id => {
+        if (at[id] === undefined) return;
+        const top = at[id] <= Math.min(...Object.values(at));
+        scroller.current?.scrollTo({y: top ? 0 : at[id], animated: true});
+      },
     };
   }
+  useEffect(() => scrolled.setValue(0), [tab, scrolled]);
   const uri = item ? backdrop(item.preview ?? item) : null;
   return (
     <Page>
-      <Backdrop uri={uri} />
+      <Backdrop uri={uri} scrolled={scrolled} />
       <Header home tabs={tabs.map(t => t.name)} selected={tab === 1 ? tabs.length - 1 : 0} onSelect={onTab} />
-      <Preview item={item} />
       <Rows_.Provider value={rows.current}>
-        <ScrollView ref={scroller} key={tab} style={{flex: 1}} contentContainerStyle={{paddingBottom: 600}}>
+        <Animated.ScrollView ref={scroller} key={tab} style={{flex: 1}} contentContainerStyle={{paddingBottom: 600}} scrollEventThrottle={16}
+          onScroll={Animated.event([{nativeEvent: {contentOffset: {y: scrolled}}}], {useNativeDriver: false})}>
+          <Preview item={item} />
           <Rows tab={tab} onFocus={onFocus} />
-        </ScrollView>
+        </Animated.ScrollView>
       </Rows_.Provider>
     </Page>
   );
