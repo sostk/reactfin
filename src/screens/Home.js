@@ -12,6 +12,7 @@ import Title from '../components/Title';
 import {Button, Chip, Message, Page, Progress, Spinner, T} from '../components/ui';
 import {displayName, duration} from '../format';
 import {resumeTicks} from '../playback';
+import {useStore} from '../storage';
 import {backdrop} from '../images';
 import {colors, em, HEIGHT, PAD, WIDTH} from '../theme';
 import {useOpen} from '../nav';
@@ -31,10 +32,12 @@ const latestShape = type => (['movies', 'tvshows', 'boxsets'].includes(type) ? '
 
 function HomeTab({onFocus}) {
   const open = useOpen();
+  const {homeResume, homeNextUp, homeLatest} = useStore().settings;
   const views = useQuery({queryKey: ['home', 'views'], queryFn: api.userViews});
-  const resume = useQuery({queryKey: ['home', 'resume'], queryFn: api.resumeItems});
-  const next = useQuery({queryKey: ['home', 'nextup'], queryFn: () => api.nextUp()});
+  const resume = useQuery({queryKey: ['home', 'resume'], queryFn: api.resumeItems, enabled: homeResume});
+  const next = useQuery({queryKey: ['home', 'nextup'], queryFn: () => api.nextUp(), enabled: homeNextUp});
   const latestViews = (views.data ?? []).filter(v => !['playlists', 'boxsets', 'livetv'].includes(v.CollectionType));
+  // (a library's preview picture comes from its new titles, so they are fetched even when not shown)
   const latest = useQueries({queries: latestViews.map(v => ({queryKey: ['home', 'latest', v.Id], queryFn: () => api.latestItems(v.Id)}))});
   if (views.error) {
     return (
@@ -43,17 +46,17 @@ function HomeTab({onFocus}) {
       </Message>
     );
   }
-  if (!views.data || resume.isPending || next.isPending) return <Spinner style={{height: 500}} />;
+  if (!views.data || (homeResume && resume.isPending) || (homeNextUp && next.isPending)) return <Spinner style={{height: 500}} />;
   if (!views.data.length) return <Message title="Nothing here." text="There are no video libraries on this server for you." />;
   // a library is previewed with the picture of something new in it
   const libraryFocus = v => onFocus({...v, library: true, preview: latest[latestViews.findIndex(l => l.Id === v.Id)]?.data?.find(backdrop)});
-  const first = resume.data?.length ? 'resume' : next.data?.length ? 'next' : 'views';
+  const first = homeResume && resume.data?.length ? 'resume' : homeNextUp && next.data?.length ? 'next' : 'views';
   return (
     <>
-      <Row id="Continue Watching" title="Continue Watching" items={resume.data} shape="backdrop" onPress={open} onFocus={onFocus} preferred={first === 'resume'} />
-      <Row id="Next Up" title="Next Up" items={next.data} shape="backdrop" onPress={open} onFocus={onFocus} preferred={first === 'next'} />
+      {homeResume ? <Row id="Continue Watching" title="Continue Watching" items={resume.data} shape="backdrop" onPress={open} onFocus={onFocus} preferred={first === 'resume'} /> : null}
+      {homeNextUp ? <Row id="Next Up" title="Next Up" items={next.data} shape="backdrop" onPress={open} onFocus={onFocus} preferred={first === 'next'} /> : null}
       <Row id="My Media" title="My Media" items={views.data} shape="backdrop" width={360} lines={v => [v.Name]} onPress={open} onFocus={libraryFocus} preferred={first === 'views'} />
-      {latestViews.map((v, i) => (
+      {homeLatest && latestViews.map((v, i) => (
         <Row key={v.Id} id={v.Id} title={`Recently Added in ${v.Name}`} items={latest[i]?.data} shape={latestShape(v.CollectionType)} onPress={open} onFocus={onFocus} />
       ))}
     </>

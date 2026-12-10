@@ -71,6 +71,8 @@ export async function findServer(input) {
 }
 
 export const publicUsers = server => request('/Users/Public', {server});
+export const publicInfo = () => request('/System/Info/Public');
+export const cultures = () => request('/Localization/Cultures');
 export const branding = server => request('/Branding/Configuration', {server});
 export const quickConnectEnabled = server => request('/QuickConnect/Enabled', {server}).catch(() => false);
 export const quickConnectStart = server => request('/QuickConnect/Initiate', {server, method: 'POST'});

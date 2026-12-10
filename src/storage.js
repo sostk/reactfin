@@ -7,7 +7,15 @@ const DEFAULTS = {
   deviceId: '',
   servers: [], // {id, name, url, userId, userName, token}
   currentId: null,
-  settings: {maxBitrate: 0, skipBack: 10, skipForward: 30, autoplayNext: true, subtitleSize: 1},
+  settings: {
+    // playback
+    maxBitrate: 0, player: 'auto', directPlay: true, audioChannels: 6, resumeRewind: 0,
+    skipBack: 10, skipForward: 30, skipSegments: 'ask', autoplayNext: true,
+    // languages ('' = as the server's account settings choose) and subtitles ('' = the TV's caption style)
+    audioLanguage: '', subtitleMode: '', subtitleLanguage: '', subtitleSize: 1, subtitleColor: '', subtitleBackground: '',
+    // home and display
+    showClock: true, watchedIndicators: true, homeResume: true, homeNextUp: true, homeLatest: true,
+  },
 };
 let state = DEFAULTS;
 const listeners = new Set();

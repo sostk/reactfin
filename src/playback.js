@@ -15,6 +15,7 @@ const DIRECT_AUDIO = 'aac,ac3,eac3,mp3,mp2,flac,opus,vorbis,truehd,mlp,dca,dts,p
 export function deviceProfile(own) {
   const version = parseFloat(webOSVersion ?? '6');
   const bitrate = getState().settings.maxBitrate || DEFAULT_BITRATE;
+  const channels = getState().settings.audioChannels === 2 ? 2 : 6; // stereo: the server mixes surround down
   const hevc = version >= 3 ? ',hevc' : '';
   const av1 = version >= 5 ? ',av1' : '';
   const vp9 = version >= 3.5 ? ',vp9' : '';
@@ -33,7 +34,7 @@ export function deviceProfile(own) {
     ],
     TranscodingProfiles: [
       {Type: 'Video', Context: 'Streaming', Protocol: 'hls', Container: 'ts', VideoCodec: `h264${hevc}`, AudioCodec: 'aac,ac3,eac3,mp3',
-        MaxAudioChannels: '6', MinSegments: 1, BreakOnNonKeyFrames: false},
+        MaxAudioChannels: String(channels), MinSegments: 1, BreakOnNonKeyFrames: false},
     ],
     ContainerProfiles: [],
     CodecProfiles: [
@@ -44,7 +45,7 @@ export function deviceProfile(own) {
       {Type: 'Video', Codec: 'hevc', Conditions: [
         {Condition: 'EqualsAny', Property: 'VideoProfile', Value: 'main|main 10', IsRequired: false},
         {Condition: 'LessThanEqual', Property: 'VideoLevel', Value: '183', IsRequired: false}]},
-      {Type: 'VideoAudio', Conditions: [{Condition: 'LessThanEqual', Property: 'AudioChannels', Value: '8', IsRequired: false}]},
+      {Type: 'VideoAudio', Conditions: [{Condition: 'LessThanEqual', Property: 'AudioChannels', Value: channels === 2 ? '2' : '8', IsRequired: false}]},
     ],
     // The direct player shows the subtitles inside a file. Else text ones come as WebVTT files, and
     // picture ones are burned in by the server.
@@ -105,6 +106,41 @@ export async function negotiate(id, {startTicks = 0, mediaSourceId, audioIndex, 
       fileIndex: s.Index - streams.filter(x => x.IsExternal && x.Index < s.Index).length,
     })),
   };
+}
+
+// The tracks to start with, from the settings' languages and subtitle mode (as Jellyfin's own
+// SubtitleMode: Default, Always, OnlyForced, None), or the server's choice where they leave it.
+// Languages are ISO 639-2 codes; files use either form of the dozen with two (fre/fra, ger/deu, ...).
+const SAME = {fre: 'fra', ger: 'deu', chi: 'zho', dut: 'nld', cze: 'ces', gre: 'ell', per: 'fas', rum: 'ron', slo: 'slk',
+  alb: 'sqi', arm: 'hye', baq: 'eus', bur: 'mya', geo: 'kat', ice: 'isl', mac: 'mkd', mao: 'mri', may: 'msa', tib: 'bod', wel: 'cym'};
+const lang = code => { const c = (code ?? '').toLowerCase(); return SAME[c] ?? c; };
+export const sameLanguage = (a, b) => !!a && !!b && lang(a) === lang(b);
+
+export function startTracks(s, settings) {
+  const {audioLanguage, subtitleMode, subtitleLanguage} = settings;
+  let audioIndex = s.source.DefaultAudioStreamIndex ?? null;
+  const preferredAudio = audioLanguage && (s.audio.find(a => sameLanguage(a.Language, audioLanguage) && a.IsDefault) ??
+    s.audio.find(a => sameLanguage(a.Language, audioLanguage)));
+  if (preferredAudio) audioIndex = preferredAudio.Index;
+  const audio = s.audio.find(a => a.Index === audioIndex);
+  let subtitleIndex = s.source.DefaultSubtitleStreamIndex ?? -1;
+  const inLanguage = list => (subtitleLanguage ? list.filter(t => sameLanguage(t.Language, subtitleLanguage)) : list);
+  if (subtitleMode === 'off') {
+    subtitleIndex = -1;
+  } else if (subtitleMode === 'always') {
+    const choice = inLanguage(s.subtitles.filter(t => !t.IsForced))[0] ?? inLanguage(s.subtitles)[0];
+    if (choice) subtitleIndex = choice.Index;
+    else if (subtitleIndex < 0 && !subtitleLanguage && s.subtitles[0]) subtitleIndex = s.subtitles[0].Index;
+  } else if (subtitleMode === 'forced') {
+    const forced = s.subtitles.filter(t => t.IsForced);
+    const choice = forced.find(t => sameLanguage(t.Language, audio?.Language)) ?? inLanguage(forced)[0];
+    subtitleIndex = choice ? choice.Index : -1;
+  } else if (subtitleLanguage && !(subtitleIndex >= 0)) {
+    // the server's mode, in the chosen language: only when the audio is in another one
+    const choice = audio && !sameLanguage(audio.Language, subtitleLanguage) ? inLanguage(s.subtitles)[0] : null;
+    if (choice) subtitleIndex = choice.Index;
+  }
+  return {audioIndex, subtitleIndex};
 }
 
 // The items to play for pressing Play on this one, and where in the first to start

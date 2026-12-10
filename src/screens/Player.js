@@ -10,8 +10,8 @@ import {Clock} from '../components/Header';
 import MediaInfo from '../components/MediaInfo';
 import {Button, Chip, Icon, IconButton, Message, Spinner, T} from '../components/ui';
 import {clock, displayName, endsAt, languageName, timeOfDay} from '../format';
-import {hasDirectPlayer, needsRelay, negotiate, relayHeaders, rememberRelay, TICKS} from '../playback';
-import {currentServer, setSetting, useStore} from '../storage';
+import {hasDirectPlayer, needsRelay, negotiate, relayHeaders, rememberRelay, startTracks, TICKS} from '../playback';
+import {currentServer, getState, setSetting, useStore} from '../storage';
 import {colors, em, glass, HEIGHT, PAD, WIDTH} from '../theme';
 import {QUALITY} from './User';
 
@@ -208,14 +208,29 @@ export default function Player({navigation, route}) {
     const attempt = now.attempt;
     setBuffering(true);
     setError(null);
+    const {settings: prefs} = getState();
     const relay = options.relay ?? needsRelay();
-    const own = options.own ?? hasDirectPlayer();
+    const own = options.own ?? (prefs.player !== 'tv' && hasDirectPlayer());
+    const direct = options.direct ?? prefs.directPlay;
     now.own = own;
-    now.direct = options.direct !== false;
-    now.options = options;
+    now.direct = direct;
     try {
-      const s = await negotiate(it.Id, {...options, own});
+      let s = await negotiate(it.Id, {...options, direct, own});
       if (attempt !== now.attempt) return;
+      if (options.audioIndex === undefined && options.subtitleIndex === undefined && it.Type !== 'TvChannel') {
+        // the settings' languages and subtitle mode; the server again when it has to make the change
+        const want = startTracks(s, prefs);
+        const burned = n => n >= 0 && !s.subtitles.some(t => t.Index === n && (t.uri || t.inside));
+        const serverSubtitle = s.source.DefaultSubtitleStreamIndex ?? -1;
+        const audioChange = want.audioIndex !== (s.source.DefaultAudioStreamIndex ?? null) && !s.direct;
+        const subtitleChange = want.subtitleIndex !== serverSubtitle && (burned(want.subtitleIndex) || burned(serverSubtitle));
+        options = {...options, audioIndex: want.audioIndex ?? undefined, subtitleIndex: want.subtitleIndex};
+        if (audioChange || subtitleChange) {
+          s = await negotiate(it.Id, {...options, direct, own});
+          if (attempt !== now.attempt) return;
+        }
+      }
+      now.options = options;
       console.log('player', s.method, s.own ? 'direct player' : 'TV player', relay ? 'relayed' : '', s.source.Container, s.uri.replace(/ApiKey=[^&]+/i, 'ApiKey=…'));
       setAudioIndex(options.audioIndex ?? s.source.DefaultAudioStreamIndex ?? null);
       setSubtitleIndex(options.subtitleIndex ?? s.source.DefaultSubtitleStreamIndex ?? -1);
@@ -243,7 +258,8 @@ export default function Player({navigation, route}) {
         setSegments([]);
         setStream(null);
         const p = index === 0 ? route.params : {};
-        load(it, {startTicks: p.startTicks ?? 0, mediaSourceId: p.mediaSourceId, audioIndex: p.audioIndex, subtitleIndex: p.subtitleIndex});
+        const rewind = p.startTicks > 0 ? getState().settings.resumeRewind * TICKS : 0;
+        load(it, {startTicks: Math.max(0, (p.startTicks ?? 0) - rewind), mediaSourceId: p.mediaSourceId, audioIndex: p.audioIndex, subtitleIndex: p.subtitleIndex});
         api.mediaSegments(it.Id).then(s => !gone && setSegments(s));
       } catch (e) {
         if (!gone) setError(e.message);
@@ -391,7 +407,21 @@ export default function Player({navigation, route}) {
   const program = isLive ? item.CurrentProgram : null;
   const chapterAt = t => [...(item?.Chapters ?? [])].reverse().find(c => c.StartPositionTicks <= t * TICKS)?.Name;
   const liveDone = program ? Math.max(0, Math.min(100, (Date.now() - new Date(program.StartDate)) / (new Date(program.EndDate) - new Date(program.StartDate)) * 100)) : 100;
-  const segment = !osd && !upNext ? segments.find(s => s.Type !== 'Outro' && time * TICKS >= s.StartTicks && time * TICKS < s.EndTicks - 3 * TICKS) : null;
+  // an intro, recap, preview or commercial playing now (media segments): a Skip button, skipped
+  // by itself, or neither, as the settings say
+  const inSegment = segments.find(s => s.Type !== 'Outro' && time * TICKS >= s.StartTicks && time * TICKS < s.EndTicks - 3 * TICKS);
+  const segment = settings.skipSegments === 'ask' && !osd && !upNext ? inSegment : null;
+  useEffect(() => {
+    if (settings.skipSegments !== 'auto' || !inSegment || now.target != null) return;
+    now.skipped = now.skipped ?? new Set();
+    const key = `${item?.Id}:${inSegment.StartTicks}`;
+    if (now.skipped.has(key)) return; // (seeking back into it plays it)
+    now.skipped.add(key);
+    const t = inSegment.EndTicks / TICKS;
+    now.time = t;
+    setTime(t);
+    video.current?.seek(t);
+  }, [inSegment, settings.skipSegments]); // eslint-disable-line react-hooks/exhaustive-deps
   const subtitleStreams = stream?.subtitles ?? [];
   // the first of the buttons at the right: where Right from the middle row goes
   const external = subtitleStreams.filter(s => s.uri);
@@ -421,11 +451,14 @@ export default function Player({navigation, route}) {
     speed: {title: 'Speed', onSelect: i => { setMenu(null); setRate(i.value); }, items: SPEEDS.map(v => ({id: String(v), value: v, title: v === 1 ? 'Normal' : `${v}×`, selected: v === rate}))},
     info: {title: 'Playback info', wide: true, onSelect: () => setMenu(null), items: stream ? playbackInfo(stream, audioIndex, subtitleIndex, rate) : []},
     quality: {title: 'Quality', items: QUALITY.map(([value, title]) => ({id: String(value), value, title, selected: value === settings.maxBitrate})),
-      onSelect: i => { setMenu(null); setSetting('maxBitrate', i.value); reload({direct: true, own: hasDirectPlayer()}); }},
+      onSelect: i => { setMenu(null); setSetting('maxBitrate', i.value); reload({direct: settings.directPlay, own: settings.player !== 'tv' && hasDirectPlayer()}); }},
   };
 
   const textTracks = external.map(s => ({title: languageName(s), language: s.Language ?? '', type: 'text/vtt', uri: s.uri}));
-  const subtitleStyle = {fontSize: Math.round(48 * settings.subtitleSize), paddingBottom: osd ? 260 : 60};
+  const subtitleStyle = {fontSize: Math.round(48 * settings.subtitleSize), paddingBottom: osd ? 260 : 60,
+    ...(settings.subtitleColor ? {color: settings.subtitleColor} : null),
+    ...(settings.subtitleBackground === 'box' ? {backgroundColor: 'rgba(0,0,0,0.75)', textShadowColor: 'transparent'} : null),
+    ...(settings.subtitleBackground === 'none' ? {backgroundColor: 'transparent', textShadowColor: 'transparent'} : null)};
   return (
     <View style={styles.root}>
       {stream?.own ? (

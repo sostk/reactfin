@@ -4,6 +4,7 @@ import React, {memo} from 'react';
 import {Image, Pressable, ScrollView, StyleSheet, View} from 'react-native';
 import {cardImage} from '../images';
 import {cardLines} from '../format';
+import {useStore} from '../storage';
 import {cardBackgrounds, colors, em, FOCUS, PAD} from '../theme';
 import {Icon, Progress, T} from './ui';
 
@@ -19,8 +20,9 @@ const ICONS = {Movie: 'movie', Series: 'tv', Episode: 'tv', Season: 'tv', Person
 const hash = s => [...(s ?? '')].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 7);
 
 function Indicators({item}) {
+  const show = useStore().settings.watchedIndicators;
   const u = item.UserData;
-  if (!u) return null;
+  if (!u || !show) return null;
   if (u.Played) return <View style={styles.indicator}><Icon name="check" size={1} color={colors.onPrimary} /></View>;
   if (u.UnplayedItemCount > 0 && item.Type !== 'BoxSet') {
     return <View style={[styles.indicator, {paddingHorizontal: 9}]}><T size={0.74} weight={800} color={colors.onPrimary}>{u.UnplayedItemCount > 99 ? '99+' : u.UnplayedItemCount}</T></View>;

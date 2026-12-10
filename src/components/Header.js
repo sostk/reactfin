@@ -4,13 +4,17 @@ import React, {useEffect, useRef, useState} from 'react';
 import {TVFocusGuideView} from 'react-native-webos-core';
 import {Image, Pressable, StyleSheet, View} from 'react-native';
 import {useNavigation} from '@react-navigation/native';
-import {currentServer} from '../storage';
+import {currentServer, useStore} from '../storage';
 import {userImageUrl} from '../api';
 import {timeOfDay} from '../format';
 import {colors, em, PAD} from '../theme';
 import {Icon, IconButton, T} from './ui';
 
 export function Clock({size = 1}) {
+  if (!useStore().settings.showClock) return null;
+  return <Time size={size} />;
+}
+function Time({size}) {
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
     const t = setInterval(() => setNow(new Date()), 15000);
