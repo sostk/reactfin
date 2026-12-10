@@ -2,7 +2,8 @@
 // focused one gets the focus ring and grows a little; its name brightens.
 import React, {memo} from 'react';
 import {Image, Pressable, ScrollView, StyleSheet, View} from 'react-native';
-import {cardImage} from '../images';
+import {blurhashUri} from '../blurhash';
+import {cardBlurHash, cardImage} from '../images';
 import {cardLines} from '../format';
 import {useStore} from '../storage';
 import {cardBackgrounds, colors, em, FOCUS, PAD} from '../theme';
@@ -33,6 +34,8 @@ function Indicators({item}) {
 export const Card = memo(function Card({item, shape = 'portrait', width, own, lines, onPress, onFocus, preferred, uri: given}) {
   const size = cardSize(shape, width);
   const uri = given !== undefined ? given : cardImage(item, shape, size.imageWidth, size.imageHeight, own);
+  const blurHashes = useStore().settings.blurHashes;
+  const placeholder = uri && given === undefined && blurHashes ? blurhashUri(cardBlurHash(item, shape, own)) : null;
   const [first, second] = lines ?? cardLines(item);
   const percent = item.IsFolder ? 0 : item.UserData?.PlayedPercentage; // (as Jellyfin: not on shows)
   const radius = shape === 'backdrop' ? 20 : 18;
@@ -44,6 +47,7 @@ export const Card = memo(function Card({item, shape = 'portrait', width, own, li
           <View style={[styles.picture, {width: size.imageWidth, height: size.imageHeight, borderRadius: radius},
             !uri && {backgroundColor: cardBackgrounds[hash(item.Name) % cardBackgrounds.length]}, focused && FOCUS]}>
             <View style={[StyleSheet.absoluteFill, {borderRadius: radius, overflow: 'hidden', alignItems: 'center', justifyContent: 'center'}]}>
+              {placeholder ? <Image source={{uri: placeholder}} style={StyleSheet.absoluteFill} resizeMode="stretch" /> : null}
               {uri ? <Image source={{uri}} style={{width: size.imageWidth, height: size.imageHeight}} resizeMode="cover" /> : <Icon name={ICONS[item.Type] ?? 'folder'} size={3.5} color="rgba(255,255,255,0.8)" />}
               {percent > 0 && percent < 100 ? <View style={styles.shade} /> : null}
             </View>

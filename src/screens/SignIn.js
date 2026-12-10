@@ -3,8 +3,9 @@ import React, {useEffect, useRef, useState} from 'react';
 import {Image, Pressable, ScrollView, StyleSheet, View} from 'react-native';
 import * as api from '../api';
 import {getState, update, useStore} from '../storage';
-import {cardBackgrounds, colors, em, FOCUS, glass} from '../theme';
+import {accent, cardBackgrounds, colors, em, FOCUS, glass} from '../theme';
 import {Button, Icon, Input, Page, Spinner, T} from '../components/ui';
+import {findServers, hasUdp} from '../lan';
 
 const FORM = 760;
 // the sign-in pages: a soft glow behind, the logo, a heading and a card
@@ -20,6 +21,42 @@ const Form = ({title, text, children}) => (
 const Wide = props => <Button {...props} style={[{marginTop: em(0.5)}, props.style]} />;
 const ErrorText = ({children}) => (children ? <T color="#ff8a80" style={{marginVertical: em(0.5), textAlign: 'center'}}>{children}</T> : null);
 
+const ServerRow = ({server, badge, preferred, onPress}) => (
+  <Pressable hasTVPreferredFocus={preferred} onPress={onPress} style={({focused}) => [styles.server, focused && {backgroundColor: colors.white}]}>
+    {({focused}) => (
+      <>
+        <View style={[styles.serverIcon, focused && {backgroundColor: colors.primary}]}><Icon name="dns" size={1.4} color={colors.white} /></View>
+        <View style={{marginLeft: em(0.8), flex: 1}}>
+          <T weight={700} color={focused ? '#0b0b0c' : colors.white} numberOfLines={1}>{server.name}</T>
+          <T size={0.8} color={focused ? 'rgba(11,11,12,0.6)' : 'rgba(255,255,255,0.5)'} numberOfLines={1}>{server.url}</T>
+        </View>
+        {badge ? <T size={0.72} weight={800} color={focused ? colors.primary : 'rgba(255,255,255,0.5)'}>{badge}</T> : null}
+      </>
+    )}
+  </Pressable>
+);
+
+// the Jellyfin servers that answer a broadcast on the LAN, but those already known
+function Nearby({known, onPick}) {
+  const [found, setFound] = useState([]);
+  const [looking, setLooking] = useState(hasUdp);
+  useEffect(() => {
+    if (!hasUdp) return undefined;
+    const stop = findServers(s => setFound(f => [...f, s]));
+    const timer = setTimeout(() => setLooking(false), 4000);
+    return () => { stop(); clearTimeout(timer); };
+  }, []);
+  const list = found.filter(s => !known.includes(s.id));
+  if (!looking && !list.length) return null;
+  return (
+    <>
+      <T size={0.78} weight={800} color="rgba(255,255,255,0.45)" style={styles.nearby}>{'ON YOUR NETWORK'}</T>
+      {list.map(s => <ServerRow key={s.id} server={s} onPress={() => onPick(s)} />)}
+      {looking ? <T size={0.85} color="rgba(255,255,255,0.5)" style={{marginLeft: em(0.6), marginBottom: em(0.4)}}>Looking for servers…</T> : null}
+    </>
+  );
+}
+
 export function SelectServer({navigation}) {
   const {servers} = useStore();
   const choose = s => {
@@ -30,20 +67,8 @@ export function SelectServer({navigation}) {
     <Page>
       <Glow />
       <Form title="Select Server" text="Choose the server to sign in to.">
-        {servers.map((s, i) => (
-          <Pressable key={s.id} hasTVPreferredFocus={i === 0} onPress={() => choose(s)} style={({focused}) => [styles.server, focused && {backgroundColor: colors.white}]}>
-            {({focused}) => (
-              <>
-                <View style={[styles.serverIcon, focused && {backgroundColor: colors.primary}]}><Icon name="dns" size={1.4} color={colors.white} /></View>
-                <View style={{marginLeft: em(0.8), flex: 1}}>
-                  <T weight={700} color={focused ? '#0b0b0c' : colors.white} numberOfLines={1}>{s.name}</T>
-                  <T size={0.8} color={focused ? 'rgba(11,11,12,0.6)' : 'rgba(255,255,255,0.5)'} numberOfLines={1}>{s.url}</T>
-                </View>
-                {s.token ? <T size={0.72} weight={800} color={focused ? colors.primary : 'rgba(255,255,255,0.5)'}>SIGNED IN</T> : null}
-              </>
-            )}
-          </Pressable>
-        ))}
+        {servers.map((s, i) => <ServerRow key={s.id} server={s} badge={s.token ? 'SIGNED IN' : null} preferred={i === 0} onPress={() => choose(s)} />)}
+        <Nearby known={servers.map(s => s.id)} onPick={s => navigation.navigate('Login', {server: s})} />
         <Wide icon="add" title="Add Server" preferred={!servers.length} onPress={() => navigation.navigate('AddServer')} />
       </Form>
     </Page>
@@ -71,6 +96,8 @@ export function AddServer({navigation}) {
         <ErrorText>{error}</ErrorText>
         <Wide title="Connect" submit onPress={connect} />
         {navigation.canGoBack() ? <Wide title="Cancel" onPress={() => navigation.goBack()} /> : null}
+        <View style={{height: em(0.8)}} />
+        <Nearby known={[]} onPick={s => navigation.navigate('Login', {server: s})} />
       </Form>
       {busy ? <Spinner /> : null}
     </Page>
@@ -211,7 +238,8 @@ export function QuickConnect({navigation, route}) {
 }
 
 const styles = StyleSheet.create({
-  glow: {position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, experimental_backgroundImage: 'radial-gradient(circle at 50% 0%, rgba(0,164,220,0.22) 0%, rgba(170,92,195,0.10) 35%, rgba(11,11,12,0) 70%)'},
+  nearby: {marginLeft: em(0.6), marginTop: em(0.8), marginBottom: em(0.4), letterSpacing: 1.5},
+  glow: {position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, experimental_backgroundImage: `radial-gradient(circle at 50% 0%, ${accent(0.22)} 0%, rgba(170,92,195,0.10) 35%, rgba(11,11,12,0) 70%)`},
   center: {flexGrow: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: em(2)},
   banner: {width: 380, height: 110, marginBottom: em(1)},
   card: {...glass, width: FORM, marginTop: em(1.2), padding: em(1.3), borderRadius: 36, backgroundColor: 'rgba(28,28,31,0.9)'},

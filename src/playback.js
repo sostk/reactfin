@@ -116,8 +116,11 @@ const SAME = {fre: 'fra', ger: 'deu', chi: 'zho', dut: 'nld', cze: 'ces', gre: '
 const lang = code => { const c = (code ?? '').toLowerCase(); return SAME[c] ?? c; };
 export const sameLanguage = (a, b) => !!a && !!b && lang(a) === lang(b);
 
-export function startTracks(s, settings) {
-  const {audioLanguage, subtitleMode, subtitleLanguage} = settings;
+export function startTracks(s, settings, series) {
+  // a series' remembered choices go before the settings
+  const audioLanguage = series?.audioLanguage || settings.audioLanguage;
+  const subtitleMode = series ? (series.subtitleOff ? 'off' : series.forced ? 'forced' : series.subtitleLanguage ? 'always' : settings.subtitleMode) : settings.subtitleMode;
+  const subtitleLanguage = series?.subtitleLanguage || settings.subtitleLanguage;
   let audioIndex = s.source.DefaultAudioStreamIndex ?? null;
   const preferredAudio = audioLanguage && (s.audio.find(a => sameLanguage(a.Language, audioLanguage) && a.IsDefault) ??
     s.audio.find(a => sameLanguage(a.Language, audioLanguage)));
@@ -179,3 +182,23 @@ export function rememberRelay() {
 export const relayHeaders = () => ({Authorization: api.authorization(currentServer().token)});
 
 export const resumeTicks = it => it.UserData?.PlaybackPositionTicks ?? 0;
+
+// How subtitles look, from the settings: a <Video> subtitleStyle. A setting left '' keeps the TV's
+// caption style. `direct`: for the direct player, which draws a plain text (no outline: a glow).
+// `raise`: px more off the bottom (the controls are shown).
+const BACKGROUNDS = {none: 'transparent', light: 'rgba(0,0,0,0.4)', box: 'rgba(0,0,0,0.75)', solid: '#000'};
+export function subtitleLook(settings, {direct = false, raise = 0} = {}) {
+  const {subtitleSize = 1, subtitleColor, subtitleBackground, subtitleEdge, subtitleBold, subtitlePosition = 0} = settings;
+  const style = {fontSize: Math.round(48 * subtitleSize), paddingBottom: 60 + subtitlePosition + raise};
+  if (subtitleColor) style.color = subtitleColor;
+  if (subtitleBold) style.fontWeight = 'bold';
+  if (BACKGROUNDS[subtitleBackground]) style.backgroundColor = BACKGROUNDS[subtitleBackground];
+  const edge = subtitleEdge || (subtitleBackground ? (subtitleBackground === 'none' ? 'shadow' : 'off') : '');
+  if (edge === 'off') style.textShadowColor = 'transparent';
+  else if (edge === 'shadow') Object.assign(style, {textShadowColor: 'rgba(0,0,0,0.9)', textShadowOffset: {width: 3, height: 3}, textShadowRadius: 4});
+  else if (edge === 'outline') {
+    if (direct) Object.assign(style, {textShadowColor: '#000', textShadowOffset: {width: 0, height: 0}, textShadowRadius: 3});
+    else style.edge = {type: 'uniform', color: '#000'};
+  }
+  return style;
+}

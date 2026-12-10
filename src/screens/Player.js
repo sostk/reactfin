@@ -10,16 +10,16 @@ import {Clock} from '../components/Header';
 import MediaInfo from '../components/MediaInfo';
 import {Button, Chip, Icon, IconButton, Message, Spinner, T} from '../components/ui';
 import {clock, displayName, endsAt, languageName, timeOfDay} from '../format';
-import {hasDirectPlayer, needsRelay, negotiate, relayHeaders, rememberRelay, startTracks, TICKS} from '../playback';
-import {currentServer, getState, setSetting, useStore} from '../storage';
-import {colors, em, glass, HEIGHT, PAD, WIDTH} from '../theme';
+import {hasDirectPlayer, needsRelay, negotiate, relayHeaders, rememberRelay, startTracks, subtitleLook, TICKS} from '../playback';
+import {currentServer, getState, rememberSeries, seriesChoices, setSetting, useStore} from '../storage';
+import {accent, colors, em, glass, HEIGHT, PAD, WIDTH} from '../theme';
 import {QUALITY} from './User';
 
 const HIDE_AFTER = 3000;
 
 // The panel at the right for subtitles, audio, speed and quality: a choice a line, the chosen one
 // ticked; focus stays in it until BACK
-function SidePanel({title, items, onSelect, footer, empty, wide}) {
+function SidePanel({title, items, onSelect, footers = [], empty, wide}) {
   const selected = Math.max(0, items.findIndex(i => i.selected));
   return (
     <TVFocusGuideView trapFocusUp trapFocusDown trapFocusLeft trapFocusRight style={[styles.panel, wide && {width: 620}]}>
@@ -52,8 +52,8 @@ function SidePanel({title, items, onSelect, footer, empty, wide}) {
           </Pressable>
         ))}
       </ScrollView>
-      {footer ? (
-        <Pressable onPress={footer.onPress} style={({focused}) => [styles.panelFooter, focused && {backgroundColor: colors.white}]}>
+      {footers.map((footer, i) => (
+        <Pressable key={footer.title} onPress={footer.onPress} style={({focused}) => [styles.panelFooter, i > 0 && styles.nextFooter, focused && {backgroundColor: colors.white}]}>
           {({focused}) => (
             <>
               <T size={0.74} color={focused ? 'rgba(11,11,12,0.65)' : 'rgba(255,255,255,0.65)'}>{footer.title}</T>
@@ -61,7 +61,7 @@ function SidePanel({title, items, onSelect, footer, empty, wide}) {
             </>
           )}
         </Pressable>
-      ) : null}
+      ))}
     </TVFocusGuideView>
   );
 }
@@ -111,6 +111,9 @@ function playbackInfo(stream, audioIndex, subtitleIndex, rate) {
   ];
 }
 const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2];
+// subtitle timing, ms: -5 s to +5 s
+const OFFSETS = [-5000, -4000, -3000, -2500, -2000, -1500, -1000, -750, -500, -250, -100, 0, 100, 250, 500, 750, 1000, 1500, 2000, 2500, 3000, 4000, 5000];
+const offsetName = ms => (ms === 0 ? 'In sync' : `${ms > 0 ? '+' : '−'}${(Math.abs(ms) / 1000).toFixed(Math.abs(ms) % 1000 && Math.abs(ms) % 500 ? 2 : 1)} s`);
 const SIZES = [[0.75, 'Small'], [1, 'Medium'], [1.3, 'Large'], [1.6, 'Extra large']];
 
 // The picture at a time, from the server's trickplay tiles (rows of small pictures in one image)
@@ -139,14 +142,14 @@ function OsdButton({icon, label, onPress, preferred, onFocus, onBlur, big, small
   return (
     <Pressable ref={innerRef} nextFocusRight={nextFocusRight} nextFocusLeft={nextFocusLeft} onPress={onPress} hasTVPreferredFocus={preferred} onFocus={onFocus} onBlur={onBlur} accessibilityLabel={label} accessibilityRole="button"
       style={({focused}) => [styles.osdButton, {width: size, height: size, borderRadius: size / 2}, big ? {backgroundColor: colors.white} : on ? {backgroundColor: colors.primary} : glass,
-        focused && {backgroundColor: colors.white, boxShadow: '0 0 0 4px rgba(0,164,220,0.65)', transform: [{scale: 1.1}]}]}>
+        focused && {backgroundColor: colors.white, boxShadow: `0 0 0 4px ${accent(0.65)}`, transform: [{scale: 1.1}]}]}>
       {({focused}) => <Icon name={icon} size={big ? 2.2 : small ? 1.2 : 1.45} color={big || focused ? '#0b0b0c' : on ? colors.onPrimary : colors.white} />}
     </Pressable>
   );
 }
 
 export default function Player({navigation, route}) {
-  const {ids} = route.params;
+  const [ids, setIds] = useState(route.params.ids); // grows when a film turns out to be in parts
   const {settings} = useStore();
   const client = useQueryClient();
   const [index, setIndex] = useState(0);
@@ -162,6 +165,7 @@ export default function Player({navigation, route}) {
   const [target, setTarget] = useState(null); // where a seek in progress goes
   const [menu, setMenu] = useState(null);
   const [rate, setRate] = useState(1);
+  const [subtitleDelay, setSubtitleDelay] = useState(0); // ms, for this video only
   const [audioIndex, setAudioIndex] = useState(null);
   const [subtitleIndex, setSubtitleIndex] = useState(null);
   const [upNext, setUpNext] = useState(null);
@@ -172,8 +176,10 @@ export default function Player({navigation, route}) {
   const now = useRef({time: 0, paused: false, attempt: 0, reported: 0}).current;
   const timers = useRef({}).current;
   const live = useRef({});
+  const parts = useRef(new Map()).current; // a part's id -> {n, of, name}: the film's parts play one after another
   const nextId = ids[index + 1];
   const isLive = item?.Type === 'TvChannel';
+  const part = item ? parts.get(item.Id) : null;
 
   // ---- telling the server
 
@@ -219,7 +225,7 @@ export default function Player({navigation, route}) {
       if (attempt !== now.attempt) return;
       if (options.audioIndex === undefined && options.subtitleIndex === undefined && it.Type !== 'TvChannel') {
         // the settings' languages and subtitle mode; the server again when it has to make the change
-        const want = startTracks(s, prefs);
+        const want = startTracks(s, prefs, seriesChoices(it.SeriesId));
         const burned = n => n >= 0 && !s.subtitles.some(t => t.Index === n && (t.uri || t.inside));
         const serverSubtitle = s.source.DefaultSubtitleStreamIndex ?? -1;
         const audioChange = want.audioIndex !== (s.source.DefaultAudioStreamIndex ?? null) && !s.direct;
@@ -252,7 +258,17 @@ export default function Player({navigation, route}) {
         // a channel: with what it shows now
         if (it.Type === 'TvChannel') it = {...it, ...(await api.liveChannel(it.Id).catch(() => ({})))};
         if (gone) return;
+        if (it.PartCount > 1 && !parts.has(it.Id)) {
+          const more = await api.additionalParts(it.Id).catch(() => []);
+          if (gone) return;
+          const of = more.length + 1;
+          parts.set(it.Id, {n: 1, of, name: it.Name});
+          more.forEach((m, i) => parts.set(m.Id, {n: i + 2, of, name: it.Name}));
+          if (more.length) setIds(q => [...q.slice(0, index + 1), ...more.map(m => m.Id), ...q.slice(index + 1)]);
+        }
         setItem(it);
+        setRate(seriesChoices(it.SeriesId)?.rate ?? 1);
+        setSubtitleDelay(0);
         setUpNext(null);
         now.upNextShown = false;
         setSegments([]);
@@ -389,7 +405,7 @@ export default function Player({navigation, route}) {
     if (Date.now() - now.reported > 10000) progress();
     // Up Next: jellyfin-web's showComingUpNextIfNeeded
     const left = length - e.currentTime;
-    if (item?.Type === 'Episode' && nextId && settings.autoplayNext && !now.upNextShown && length >= 600) {
+    if (item?.Type === 'Episode' && nextId && !parts.has(nextId) && settings.autoplayNext && !now.upNextShown && length >= 600) {
       const at = length >= 3000 ? 40 : length >= 2400 ? 35 : 30;
       if (left <= at && left >= 20 && !osd) {
         now.upNextShown = true;
@@ -399,7 +415,7 @@ export default function Player({navigation, route}) {
   };
   const onEnd = () => {
     now.time = length || now.time;
-    if (settings.autoplayNext && nextId) next();
+    if (nextId && (settings.autoplayNext || parts.get(nextId)?.n > 1)) next(); // a film's next part, always
     else navigation.goBack();
   };
 
@@ -433,39 +449,47 @@ export default function Player({navigation, route}) {
   const chooseAudio = i => {
     setMenu(null);
     if (i.index == null || i.index === audioIndex) return;
+    const chosen = stream?.audio.find(a => a.Index === i.index);
+    if (chosen?.Language) rememberSeries(item?.SeriesId, {audioLanguage: chosen.Language});
     if (stream.direct) { setAudioIndex(i.index); now.options = {...now.options, audioIndex: i.index}; } else reload({audioIndex: i.index});
   };
   const chooseSubtitle = i => {
     setMenu(null);
+    const chosen = subtitleStreams.find(t => t.Index === i.index);
+    rememberSeries(item?.SeriesId, chosen ? {subtitleOff: false, forced: !!chosen.IsForced, subtitleLanguage: chosen.Language ?? ''}
+      : {subtitleOff: true});
     const burned = n => n >= 0 && !subtitleStreams.some(s => s.Index === n && (s.uri || s.inside));
     if (burned(i.index) || burned(subtitleIndex)) reload({subtitleIndex: i.index});
     else setSubtitleIndex(i.index);
   };
+  // subtitles the app draws can be shifted; ones burned into the picture can't
+  const shownSubtitle = subtitleStreams.find(t => t.Index === subtitleIndex);
+  const canShift = !!shownSubtitle && (!!shownSubtitle.uri || (!!stream?.own && !!shownSubtitle.inside));
   const subtitleSize = SIZES.find(x => x[0] === settings.subtitleSize)?.[1] ?? 'Medium';
   const menus = {
     audio: {title: 'Audio', onSelect: chooseAudio, empty: stream?.audio.length ? null : 'No audio track information', items: stream?.audio.length ? stream.audio.map(s => ({id: String(s.Index), index: s.Index, title: trackName(s), aside: trackKind(s), selected: s.Index === audioIndex}))
       : [{id: 'default', title: 'Default', selected: true}]},
     subtitles: {title: 'Subtitles', onSelect: chooseSubtitle, empty: subtitleStreams.length ? null : 'This video has no subtitles', items: [{id: '-1', index: -1, title: 'Off', selected: !(subtitleIndex >= 0)},
       ...subtitleStreams.map(s => ({id: String(s.Index), index: s.Index, title: trackName(s), aside: trackKind(s), selected: s.Index === subtitleIndex}))],
-      footer: {title: 'Size', value: subtitleSize, onPress: () => { const i = SIZES.findIndex(x => x[0] === settings.subtitleSize); setSetting('subtitleSize', SIZES[(i + 1) % SIZES.length][0]); }}},
-    speed: {title: 'Speed', onSelect: i => { setMenu(null); setRate(i.value); }, items: SPEEDS.map(v => ({id: String(v), value: v, title: v === 1 ? 'Normal' : `${v}×`, selected: v === rate}))},
+      footers: [{title: 'Size', value: subtitleSize, onPress: () => { const i = SIZES.findIndex(x => x[0] === settings.subtitleSize); setSetting('subtitleSize', SIZES[(i + 1) % SIZES.length][0]); }},
+        ...(subtitleIndex >= 0 && canShift ? [{title: 'Timing', value: offsetName(subtitleDelay), onPress: () => setMenu('timing')}] : [])]},
+    timing: {title: 'Subtitle timing', onSelect: i => { setMenu('subtitles'); setSubtitleDelay(i.value); },
+      items: OFFSETS.map(v => ({id: String(v), value: v, title: offsetName(v), aside: v === 0 ? null : v > 0 ? 'Shown later' : 'Shown earlier', selected: v === subtitleDelay}))},
+    speed: {title: 'Speed', onSelect: i => { setMenu(null); setRate(i.value); rememberSeries(item?.SeriesId, {rate: i.value}); }, items: SPEEDS.map(v => ({id: String(v), value: v, title: v === 1 ? 'Normal' : `${v}×`, selected: v === rate}))},
     info: {title: 'Playback info', wide: true, onSelect: () => setMenu(null), items: stream ? playbackInfo(stream, audioIndex, subtitleIndex, rate) : []},
     quality: {title: 'Quality', items: QUALITY.map(([value, title]) => ({id: String(value), value, title, selected: value === settings.maxBitrate})),
       onSelect: i => { setMenu(null); setSetting('maxBitrate', i.value); reload({direct: settings.directPlay, own: settings.player !== 'tv' && hasDirectPlayer()}); }},
   };
 
   const textTracks = external.map(s => ({title: languageName(s), language: s.Language ?? '', type: 'text/vtt', uri: s.uri}));
-  const subtitleStyle = {fontSize: Math.round(48 * settings.subtitleSize), paddingBottom: osd ? 260 : 60,
-    ...(settings.subtitleColor ? {color: settings.subtitleColor} : null),
-    ...(settings.subtitleBackground === 'box' ? {backgroundColor: 'rgba(0,0,0,0.75)', textShadowColor: 'transparent'} : null),
-    ...(settings.subtitleBackground === 'none' ? {backgroundColor: 'transparent', textShadowColor: 'transparent'} : null)};
+  const subtitleStyle = subtitleLook(settings, {direct: !!stream?.own, raise: osd ? 200 : 0});
   return (
     <View style={styles.root}>
       {stream?.own ? (
         <DirectVideo key={stream.attempt} ref={video} style={StyleSheet.absoluteFill} resizeMode="contain" paused={paused} rate={isLive ? 1 : rate}
           source={{uri: stream.uri, startPosition: Math.round(stream.start * 1000)}}
           selectedAudioTrack={audioPosition >= 0 ? {type: 'index', value: audioPosition} : undefined}
-          selectedTextTrack={ownText >= 0 ? {type: 'index', value: ownText} : {type: 'disabled'}} subtitleStyle={subtitleStyle}
+          selectedTextTrack={ownText >= 0 ? {type: 'index', value: ownText} : {type: 'disabled'}} subtitleStyle={subtitleStyle} subtitleDelay={subtitleDelay}
           textTracks={textTracks}
           onLoad={onLoad} onProgress={onProgress} onEnd={onEnd} onError={onError} onBuffer={e => setBuffering(e.isBuffering)} />
       ) : stream ? (
@@ -474,7 +498,7 @@ export default function Player({navigation, route}) {
           selectedAudioTrack={stream.direct && stream.audio.length > 1 && audioPosition >= 0 ? {type: 'index', value: audioPosition} : undefined}
           textTracks={textTracks}
           selectedTextTrack={chosen >= 0 ? {type: 'index', value: chosen} : {type: 'disabled'}}
-          subtitleStyle={{...subtitleStyle, subtitlesFollowVideo: false}}
+          subtitleStyle={{...subtitleStyle, subtitlesFollowVideo: false}} subtitleDelay={subtitleDelay}
           onLoad={onLoad} onProgress={onProgress} onEnd={onEnd} onError={onError} onBuffer={e => setBuffering(e.isBuffering)} />
       ) : null}
       {buffering && !error ? <Spinner /> : null}
@@ -492,10 +516,10 @@ export default function Player({navigation, route}) {
             <IconButton name="arrow-back" label="Back" onPress={pressed(() => navigation.goBack())} onFocus={() => show()} style={{marginRight: 20}} />
             <View style={{flex: 1}}>
               {isLive ? <View style={{flexDirection: 'row', alignItems: 'center', marginBottom: 4}}><Chip text="● LIVE" color={colors.live} /><T size={0.78} weight={700} color="rgba(255,255,255,0.8)">{[item.ChannelNumber, item.Name].filter(Boolean).join(' · ')}</T></View> : null}
-              <T size={1.33} weight={800} color={colors.white} numberOfLines={1} style={{letterSpacing: -0.5}}>{isLive ? program?.Name ?? item.Name : item.SeriesName ?? item.Name}</T>
+              <T size={1.33} weight={800} color={colors.white} numberOfLines={1} style={{letterSpacing: -0.5}}>{isLive ? program?.Name ?? item.Name : item.SeriesName ?? part?.name ?? item.Name}</T>
               <T size={0.78} color="rgba(255,255,255,0.65)" numberOfLines={1}>
                 {isLive ? program ? `${timeOfDay(new Date(program.StartDate))} – ${timeOfDay(new Date(program.EndDate))}` : 'No guide information'
-                  : [item.Type === 'Episode' ? displayName(item) : item.ProductionYear, stream ? (stream.direct ? 'Direct play' : 'Transcoding') : null, quality(stream?.source), rate !== 1 ? `${rate}×` : null].filter(Boolean).join(' · ')}
+                  : [item.Type === 'Episode' ? displayName(item) : item.ProductionYear, part ? `Part ${part.n} of ${part.of}` : null, stream ? (stream.direct ? 'Direct play' : 'Transcoding') : null, quality(stream?.source), rate !== 1 ? `${rate}×` : null].filter(Boolean).join(' · ')}
               </T>
             </View>
             <View pointerEvents="none" style={{alignItems: 'flex-end'}}>
@@ -509,7 +533,7 @@ export default function Player({navigation, route}) {
             ) : (
               <Pressable style={styles.slider} nextFocusDown={findNodeHandle(playRef.current) ?? undefined} hasTVPreferredFocus={osd === 'slider'} onFocus={() => { setSlider(true); show(); }} onBlur={() => setSlider(false)} onPress={pressed(toggle)} accessibilityLabel="Position">
                 <View style={styles.bar}><View style={{height: '100%', borderRadius: 4, width: length ? `${Math.min(100, (shown / length) * 100)}%` : 0, backgroundColor: colors.primary}} /></View>
-                <View style={[styles.thumb, {left: length ? Math.min(1, shown / length) * SLIDER - 14 : -14}, slider && {transform: [{scale: 1.3}], boxShadow: '0 0 0 4px rgba(0,164,220,0.65)'}]} />
+                <View style={[styles.thumb, {left: length ? Math.min(1, shown / length) * SLIDER - 14 : -14}, slider && {transform: [{scale: 1.3}], boxShadow: `0 0 0 4px ${accent(0.65)}`}]} />
               </Pressable>
             )}
             {!isLive && (slider || target != null) && length ? (
@@ -584,6 +608,7 @@ const styles = StyleSheet.create({
   panel: {position: 'absolute', right: PAD, top: 200, width: 480, padding: 20, borderRadius: 30, backgroundColor: 'rgba(20,20,22,0.88)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.14)'},
   facts: {paddingVertical: 12, paddingHorizontal: 14, borderRadius: 16},
   choice: {flexDirection: 'row', alignItems: 'center', paddingVertical: 14, paddingHorizontal: 16, borderRadius: 18},
+  nextFooter: {marginTop: 0, borderTopWidth: 0, paddingTop: 12},
   panelFooter: {flexDirection: 'row', justifyContent: 'space-between', marginTop: 10, paddingTop: 16, paddingBottom: 12, paddingHorizontal: 14, borderRadius: 14, borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.12)'},
   skip: {position: 'absolute', right: 96, bottom: 160},
   upNext: {position: 'absolute', right: em(2), bottom: em(2), width: em(30), padding: em(1), borderRadius: 20, backgroundColor: 'rgba(16,16,16,0.88)'},

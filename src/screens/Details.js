@@ -9,6 +9,7 @@ import {CardRow} from '../components/Card';
 import {Header} from '../components/Header';
 import MediaInfo from '../components/MediaInfo';
 import {ActionSheet, Button, Chip, Icon, IconButton, Message, Page, Progress, Spinner, T} from '../components/ui';
+import ThemeSong from '../components/ThemeSong';
 import Title from '../components/Title';
 import {clock, displayName, duration, languageName} from '../format';
 import {backdrop, cardImage} from '../images';
@@ -171,6 +172,7 @@ export default function Details({route, navigation}) {
 
   return (
     <Page backdrop={backdrop(it)}>
+      <ThemeSong id={it.Id} />
       <ScrollView contentContainerStyle={{paddingBottom: em(3)}}>
         <Header title="" />
         <View style={styles.top}>

@@ -11,7 +11,7 @@ import {Header} from '../components/Header';
 import {Chip, Message, Page, Progress, Spinner, T} from '../components/ui';
 import {timeOfDay} from '../format';
 import {cardImage} from '../images';
-import {colors, em, glass, PAD, WIDTH} from '../theme';
+import {accent, colors, em, glass, PAD, WIDTH} from '../theme';
 import {useOpen} from '../nav';
 import {needsRelay, negotiate, relayHeaders} from '../playback';
 
@@ -300,11 +300,11 @@ const styles = StyleSheet.create({
   track: {width: SPAN, height: 84, marginLeft: 20},
   block: {position: 'absolute', top: 0, height: 84, paddingHorizontal: 18, justifyContent: 'center', borderRadius: 16, backgroundColor: 'rgba(255,255,255,0.05)'},
   liveBlock: {backgroundColor: 'rgba(255,255,255,0.12)'},
-  blockFocused: {zIndex: 2, backgroundColor: colors.white, boxShadow: '0 0 0 4px rgba(0,164,220,0.6)'},
-  now: {position: 'absolute', top: 0, bottom: 0, width: 2, borderRadius: 1, backgroundColor: 'rgba(0,164,220,0.7)'},
+  blockFocused: {zIndex: 2, backgroundColor: colors.white, boxShadow: `0 0 0 4px ${accent(0.6)}`},
+  now: {position: 'absolute', top: 0, bottom: 0, width: 2, borderRadius: 1, backgroundColor: accent(0.7)},
   channels: {flex: 1, flexDirection: 'row', paddingHorizontal: PAD, paddingTop: em(0.4)},
   channelRow: {height: LINE - 8, marginBottom: 8, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 24, borderRadius: 24, backgroundColor: 'rgba(255,255,255,0.04)'},
-  channelFocused: {backgroundColor: colors.white, boxShadow: '0 0 0 4px rgba(0,164,220,0.55), 0 16px 40px rgba(0,0,0,0.5)'},
+  channelFocused: {backgroundColor: colors.white, boxShadow: `0 0 0 4px ${accent(0.55)}, 0 16px 40px rgba(0,0,0,0.5)`},
   rowBar: {width: 140, height: 6, borderRadius: 3, marginTop: 8, overflow: 'hidden', backgroundColor: 'rgba(255,255,255,0.15)'},
   panel: {width: PANEL, marginLeft: 48, paddingTop: 8},
   screen: {width: PANEL, height: Math.round(PANEL * 9 / 16), borderRadius: 24, overflow: 'hidden', backgroundColor: '#000', borderWidth: 1, borderColor: 'rgba(255,255,255,0.14)'},

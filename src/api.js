@@ -131,10 +131,16 @@ export const resumeItems = async () => (await request('/UserItems/Resume', {para
 export const nextUp = async seriesId => (await request('/Shows/NextUp', {params: {
   userId: me(), seriesId, limit: seriesId ? 1 : 24, fields: PREVIEW_FIELDS, enableTotalRecordCount: false,
   enableResumable: seriesId ? undefined : false, ...card}})).Items;
+// "Because you watched …" and the like: a few rows of films
+export const recommendations = () => request('/Movies/Recommendations', {params: {userId: me(), categoryLimit: 3, itemLimit: 16, fields: PREVIEW_FIELDS, ...card}});
 export const latestItems = parentId => request('/Items/Latest', {params: {userId: me(), parentId, limit: 16, fields: PREVIEW_FIELDS, ...card}});
 
 export const items = params => request('/Items', {params: {userId: me(), fields: CARD_FIELDS, ...card, ...params}});
 export const item = id => request(`/Items/${id}`, {params: {userId: me()}});
+// theme songs: the item's own, else its show's
+export const themeSongs = async id => (await request(`/Items/${id}/ThemeSongs`, {params: {userId: me(), inheritFromParent: true}})).Items ?? [];
+// a film in several files (cd1, cd2): the files after the first
+export const additionalParts = async id => (await request(`/Videos/${id}/AdditionalParts`, {params: {userId: me()}})).Items ?? [];
 export const similarItems = async id => (await request(`/Items/${id}/Similar`, {params: {userId: me(), limit: 12, fields: CARD_FIELDS}})).Items;
 export const seasons = async id => (await request(`/Shows/${id}/Seasons`, {params: {userId: me(), fields: ['ItemCounts', ...CARD_FIELDS]}})).Items;
 export const episodes = async (seriesId, params) => (await request(`/Shows/${seriesId}/Episodes`, {params: {

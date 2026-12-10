@@ -6,7 +6,7 @@ import * as api from '../api';
 import {CardRow} from '../components/Card';
 import {Header} from '../components/Header';
 import {Icon, Message, Page, Spinner, T} from '../components/ui';
-import {colors, em, glass, PAD} from '../theme';
+import {accent, colors, em, glass, PAD} from '../theme';
 import {useOpen} from '../nav';
 
 const KINDS = [['Movies', 'Movie', 'portrait'], ['Shows', 'Series', 'portrait'], ['Episodes', 'Episode', 'backdrop'], ['Collections', 'BoxSet', 'portrait'],
@@ -65,6 +65,6 @@ export default function Search() {
 
 const styles = StyleSheet.create({
   field: {...glass, flexDirection: 'row', alignItems: 'center', marginHorizontal: PAD, marginTop: em(0.5), height: 96, borderRadius: 48, paddingHorizontal: 36, borderWidth: 3},
-  fieldFocused: {borderColor: colors.white, backgroundColor: 'rgba(44,44,48,0.92)', boxShadow: '0 0 0 6px rgba(0,164,220,0.45)'},
+  fieldFocused: {borderColor: colors.white, backgroundColor: 'rgba(44,44,48,0.92)', boxShadow: `0 0 0 6px ${accent(0.45)}`},
   input: {flex: 1, marginLeft: 20, fontSize: em(1.3), color: colors.white, fontFamily: 'Noto Sans', fontWeight: '600'},
 });
