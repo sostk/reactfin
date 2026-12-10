@@ -1,0 +1,53 @@
+# Builds the webOS package (.ipk) on every push and pull request. A tag such as v0.2.0 makes a
+# release: the app's version is set from the tag, and the package is attached to a GitHub release.
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: Version from the tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          node -e '
+            const fs = require("fs");
+            const f = "webos/appinfo.json";
+            const info = JSON.parse(fs.readFileSync(f, "utf8"));
+            info.version = process.env.GITHUB_REF_NAME.slice(1);
+            fs.writeFileSync(f, JSON.stringify(info, null, 2) + "\n");
+            console.log("version", info.version);
+          '
+
+      - name: Package
+        run: npx react-native package-webos --release
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ipk
+          path: build/webos/*.ipk
+          if-no-files-found: error
+
+      - name: Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" build/webos/*.ipk --title "React Fin $GITHUB_REF_NAME" --generate-notes
