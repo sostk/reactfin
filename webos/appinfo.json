@@ -1,10 +1,10 @@
 {
-  "id": "org.reactnative.jellyfin",
+  "id": "com.sostk.reactfin",
   "version": "0.1.0",
-  "vendor": "jellyfin-webos",
+  "vendor": "React Fin",
   "type": "native",
   "main": "rnwebos",
-  "title": "Jellyfin",
+  "title": "React Fin",
   "icon": "icon.png",
   "largeIcon": "largeIcon.png",
   "iconColor": "#101010",

@@ -1,7 +1,7 @@
 // Jellyfin's HTTP API (https://api.jellyfin.org), for the signed-in server.
 import {currentServer, getState, saveServer, update} from './storage';
 
-export const CLIENT = 'Jellyfin webOS Native';
+export const CLIENT = 'React Fin';
 export const VERSION = '0.1.0';
 const TIMEOUT = 20000;
 

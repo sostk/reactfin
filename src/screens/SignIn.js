@@ -241,7 +241,7 @@ const styles = StyleSheet.create({
   nearby: {marginLeft: em(0.6), marginTop: em(0.8), marginBottom: em(0.4), letterSpacing: 1.5},
   glow: {position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, experimental_backgroundImage: `radial-gradient(circle at 50% 0%, ${accent(0.22)} 0%, rgba(170,92,195,0.10) 35%, rgba(11,11,12,0) 70%)`},
   center: {flexGrow: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: em(2)},
-  banner: {width: 380, height: 110, marginBottom: em(1)},
+  banner: {width: 417, height: 110, marginBottom: em(1)},
   card: {...glass, width: FORM, marginTop: em(1.2), padding: em(1.3), borderRadius: 36, backgroundColor: 'rgba(28,28,31,0.9)'},
   server: {flexDirection: 'row', alignItems: 'center', backgroundColor: 'rgba(255,255,255,0.06)', borderRadius: 22, padding: em(0.6), marginBottom: em(0.5)},
   serverIcon: {width: 64, height: 64, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.1)'},

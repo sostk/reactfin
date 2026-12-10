@@ -52,7 +52,7 @@ export function Header({title, home, tabs, selected, onSelect}) {
         {home ? (
           <>
             <Image source={require('../assets/icon-transparent.png')} style={{width: 46, height: 46}} resizeMode="contain" />
-            <T size={1.04} weight={800} color={colors.white} style={{marginLeft: 14, letterSpacing: -0.5}}>jellyfin</T>
+            <T size={1.04} weight={800} color={colors.white} style={{marginLeft: 14, letterSpacing: -0.5}}>react fin</T>
           </>
         ) : (
           <>
