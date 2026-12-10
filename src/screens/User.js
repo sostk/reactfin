@@ -1,7 +1,7 @@
 // Settings: playback, languages, subtitles and home, the account, and what the app runs on. All are
 // kept on the TV (storage.js); nothing is changed on the server.
 import React, {useState} from 'react';
-import {BackHandler, Image, Modal, Platform, Pressable, ScrollView, StyleSheet, View} from 'react-native';
+import {BackHandler, Modal, Platform, Pressable, ScrollView, StyleSheet, View} from 'react-native';
 import {useQuery} from '@tanstack/react-query';
 import {webOSVersion} from 'react-native-webos-core';
 import * as api from '../api';
@@ -169,7 +169,6 @@ export default function User() {
     .filter(c => c.ThreeLetterISOLanguageName && c.TwoLetterISOLanguageName && !seen.has(c.ThreeLetterISOLanguageName) && seen.add(c.ThreeLetterISOLanguageName))
     .map(c => [c.ThreeLetterISOLanguageName, c.DisplayName]).sort((a, b) => a[1].localeCompare(b[1]));
   const groups = GROUPS(languages);
-  const avatar = server?.userImageTag ? api.userImageUrl(server, {Id: server.userId, PrimaryImageTag: server.userImageTag}, 320) : null;
   const valueTitle = (values, value) => values.find(v => v[0] === value)?.[1] ?? (value ? String(value) : values[0]?.[1]);
   const row = ([key, title, icon, values, note], i, list) => {
     const toggle = values === ON_OFF;
@@ -187,15 +186,7 @@ export default function User() {
     <Page>
       <Header title="Settings" />
       <View style={styles.columns}>
-        <View style={styles.profile}>
-          <View style={styles.avatar}>
-            {avatar ? <Image source={{uri: avatar}} style={{width: 180, height: 180}} /> : <T size={3.2} weight={900} color={colors.white}>{(server?.userName ?? '?').slice(0, 1).toUpperCase()}</T>}
-          </View>
-          <T size={1.6} weight={900} color={colors.white} style={{marginTop: em(0.8), letterSpacing: -0.5}}>{server?.userName}</T>
-          <T color="rgba(255,255,255,0.55)" numberOfLines={1}>{server?.name}</T>
-          <T size={0.78} color="rgba(255,255,255,0.4)" numberOfLines={1} style={{marginTop: 4}}>{server?.url}</T>
-        </View>
-        <ScrollView style={{flex: 1}} contentContainerStyle={{paddingBottom: em(3)}}>
+        <ScrollView style={{flex: 1}} contentContainerStyle={styles.list}>
           {groups.map(([title, rows]) => (
             <Group key={title} title={title}>
               {rows.map(row)}
@@ -208,6 +199,7 @@ export default function User() {
             <Item icon="tv" title="TV" aside={tv || '…'} last />
           </Group>
           <Group title="Account">
+            <Item icon="person" title={server?.userName ?? '…'} aside={server?.url} />
             <Item icon="storage" title="Select Server" onPress={() => update({currentId: null})} />
             {hasUdp ? <Item icon="power-settings-new" title="Wake-on-LAN" aside={server?.mac ?? 'Off'} onPress={() => setMacShown(true)} /> : null}
             <Item icon="exit-to-app" title="Sign Out" onPress={() => api.signOut()} />
@@ -228,9 +220,8 @@ export default function User() {
 }
 
 const styles = StyleSheet.create({
-  columns: {flex: 1, flexDirection: 'row', paddingHorizontal: PAD, paddingTop: em(0.8)},
-  profile: {...glass, width: 480, alignSelf: 'flex-start', alignItems: 'center', padding: em(1.5), borderRadius: 32, marginRight: em(2)},
-  avatar: {width: 180, height: 180, borderRadius: 90, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', backgroundColor: colors.primary},
+  columns: {flex: 1, paddingHorizontal: PAD, paddingTop: em(0.8)},
+  list: {width: '100%', maxWidth: 1240, alignSelf: 'center', paddingBottom: em(3)},
   groupTitle: {marginLeft: em(0.6), marginBottom: em(0.4), letterSpacing: 1.5},
   group: {...glass, borderRadius: 28, padding: 8, marginBottom: em(1.2)},
   item: {flexDirection: 'row', alignItems: 'center', paddingVertical: em(0.55), paddingHorizontal: em(0.6), borderRadius: 20},
