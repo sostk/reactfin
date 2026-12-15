@@ -2,6 +2,7 @@
   "name": "jellyfin-webos",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
   "scripts": {
     "start": "react-native start --host 0.0.0.0",
     "webos": "react-native run-webos",
