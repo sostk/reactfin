@@ -62,8 +62,15 @@ const yml = [
   `iconUri: ${q(`https://raw.githubusercontent.com/${repo}/main/webos/largeIcon.png`)}`,
   `manifestUrl: ${q(`https://github.com/${repo}/releases/latest/download/${info.id}.manifest.json`)}`,
   `category: ${listing.category}`,
+  ...(listing.group ? [`group: ${listing.group}`] : []),
   `pool: ${listing.pool}`,
   `shortDescription: ${q(listing.tagline)}`,
+  // pinned to the release tag, so the listing shows the release it describes
+  ...(listing.screenshots?.length ? ['screenshots:'] : []),
+  ...(listing.screenshots || []).flatMap((s) => [
+    `  - url: ${q(`https://raw.githubusercontent.com/${repo}/${tag}/${s.file}`)}`,
+    `    caption: ${q(s.caption)}`,
+  ]),
   'description: |',
   ...description.split('\n').map((l) => (l ? '  ' + l : '')),
   '',
