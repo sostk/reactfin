@@ -70,14 +70,24 @@ Each release also carries the files the webOS Homebrew repository needs (see [we
 
 React Fin runs on the same runtime for every webOS version, and has been run on:
 
-| webOS | Checked on | Result |
-|---|---|---|
-| 6.5 | LG C1 (a real TV) | Browsing and playback |
-| 3, 3.5, 4, 4.5, 5, 6, 23, 24, 25, 26 | Emulated TVs | Starts, signs in, browses |
-| 1, 2 | Emulated TVs | Starts, keeps its state between launches (fixed in 0.1.2) and browses a signed-in library |
-| 22 | An emulated TV | Starts and browses a signed-in library |
+| webOS | Checked on | Installs and opens | Home and library | Video plays |
+|---|---|---|---|---|
+| 6.5 | LG C1 (a real TV) | ✅ | ✅ | ✅ |
+| 1 | Emulator | ✅ | ✅ | ✅ |
+| 2 | Emulator | ✅ | ✅ | ✅ |
+| 3 | Emulator | ✅ | ✅ | ✅ |
+| 3.5 | Emulator | ✅ | ✅ | ✅ |
+| 4 | Emulator | ✅ | ✅ | ✅ |
+| 4.5 | Emulator | ✅ | ✅ | ✅ |
+| 5 | Emulator | ✅ | ✅ | ✅ |
+| 6 | Emulator | ✅ | ✅ | ✅ |
+| 22 | Emulator | ✅ | ✅ | ✅ |
+| 23 | Emulator | ✅ | ✅ | ✅ |
+| 24 | Emulator | ✅ | ✅ | ✅ |
+| 25 | Emulator | ✅ | ✅ | ✅ |
+| 26 | Emulator | ✅ | ✅ | ✅ |
 
-Playback needs a real TV: the emulators cannot play a stream. If something works differently on your model, please
+Video plays on every version, on the C1 and in the emulators (the maintainer's tests). If something works differently on your model, please
 [tell us](../../issues/new/choose).
 
 ## Something wrong?

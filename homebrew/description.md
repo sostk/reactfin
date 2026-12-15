@@ -30,5 +30,5 @@ React Fin is not made by the Jellyfin project. It needs a Jellyfin server you ca
 with [react-native-webos](https://github.com/sostk/webos-react); the source is at
 [github.com/sostk/reactfin](https://github.com/sostk/reactfin).
 
-It has been run on an LG C1 and in emulators of webOS 3 to 6 and 23 to 26. On webOS 1 and 2 it starts and
-keeps its settings; browsing there is not checked yet. webOS 22 is not checked yet, so it may not work.
+It has been run on an LG C1 and in emulators of every webOS version from 1 to 26, where it browses a signed-in library, and video plays on each
+(the maintainer's tests).
