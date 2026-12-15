@@ -31,7 +31,7 @@ jobs:
         run: |
           node -e '
             const fs = require("fs");
-            // the package's version too: the app shows and sends it
+            // package.json gets the version too: the app shows and sends it
             for (const f of ["webos/appinfo.json", "package.json"]) {
               const info = JSON.parse(fs.readFileSync(f, "utf8"));
               info.version = process.env.GITHUB_REF_NAME.slice(1);
