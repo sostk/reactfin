@@ -46,7 +46,7 @@ through a built-in direct player for the files LG's players refuse.
 - Blurred placeholders while pictures load.
 
 **Yours**
-- Settings are kept on the TV. Nothing you change in the app is written to your Jellyfin server.
+- App settings are kept on the TV, not on your server. Marking items watched, favourites and your playback progress are saved to your Jellyfin server, as in any Jellyfin client.
 - Sign in with a password or Quick Connect. Servers on your network are found for you, and can be woken first (Wake-on-LAN).
 - Dark and true black themes with accent colours.
 

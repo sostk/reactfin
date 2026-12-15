@@ -21,7 +21,7 @@ remote control. It is a native app, not a web page in a box.
 - Blurred placeholders while pictures load.
 
 ### Yours
-- **Settings stay on the TV.** Nothing you change in the app is written to your Jellyfin server.
+- **App settings stay on the TV**, not on your server. Watched marks, favourites and your playback progress are saved to your Jellyfin server, as in any Jellyfin client.
 - **Find your server on the network**, and wake it up first if it is asleep (Wake-on-LAN).
 - Dark and true black themes, with accent colours.
 
