@@ -11,7 +11,7 @@ Open an [issue](../../issues/new/choose) and fill in the form. For a bug, the th
 
 ```sh
 npm ci
-npx react-native package-webos --release   # build/webos/com.sostk.reactfin_<version>_arm.ipk
+npm run package   # build/webos/com.sostk.reactfin_<version>_arm.ipk
 npx react-native run-webos --ares <tv>     # install and start it on a TV in Developer Mode
 ```
 

@@ -2,6 +2,8 @@
 
 React Fin's own code is MIT (see [LICENSE](LICENSE)). The package it builds contains:
 
+The installed app carries the licence texts too, in its `licenses/` folder (`npm run package` puts them there).
+
 - **[React Native](https://reactnative.dev)** and the JavaScript libraries in `package.json`: MIT.
 - **`react-native-webos-core`**, the runtime that draws and handles input: MIT.
 - **`@react-native-webos/direct-player`**, which plays the files LG's players refuse. Its own code is MIT,

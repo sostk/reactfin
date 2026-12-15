@@ -8,6 +8,6 @@
 
 ## Checklist
 
-- [ ] It builds: `npx react-native package-webos --release`
+- [ ] It builds: `npm run package`
 - [ ] It was run on a TV or a VM, and the screens it touches were looked at
 - [ ] No server addresses, tokens or other private data in the code, screenshots or logs

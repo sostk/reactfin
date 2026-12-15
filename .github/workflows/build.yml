@@ -41,7 +41,7 @@ jobs:
           '
 
       - name: Package
-        run: npx react-native package-webos --release
+        run: npm run package
 
       # The manifest the Homebrew Channel reads (the package's URL, size and SHA-256) and the package
       # definition for webosbrew's apps-repo, from homebrew/. It fails on a title, tagline or version the

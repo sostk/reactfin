@@ -96,7 +96,7 @@ Problems with your server itself (scans, metadata) belong to [Jellyfin](https://
 
 ```sh
 npm ci
-npx react-native package-webos --release   # build/webos/com.sostk.reactfin_<version>_arm.ipk
+npm run package   # build/webos/com.sostk.reactfin_<version>_arm.ipk
 npx react-native run-webos --ares <tv>     # install and start it on a TV
 ```
 
