@@ -1,8 +1,9 @@
 // Jellyfin's HTTP API (https://api.jellyfin.org), for the signed-in server.
 import {currentServer, getState, saveServer, update} from './storage';
+import pkg from '../package.json';
 
 export const CLIENT = 'React Fin';
-export const VERSION = '0.1.0';
+export const VERSION = pkg.version; // (a release's tag sets it, with webos/appinfo.json's)
 const TIMEOUT = 20000;
 
 export class ApiError extends Error {

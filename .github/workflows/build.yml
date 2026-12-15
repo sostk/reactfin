@@ -30,11 +30,13 @@ jobs:
         run: |
           node -e '
             const fs = require("fs");
-            const f = "webos/appinfo.json";
-            const info = JSON.parse(fs.readFileSync(f, "utf8"));
-            info.version = process.env.GITHUB_REF_NAME.slice(1);
-            fs.writeFileSync(f, JSON.stringify(info, null, 2) + "\n");
-            console.log("version", info.version);
+            // the package's version too: the app shows and sends it
+            for (const f of ["webos/appinfo.json", "package.json"]) {
+              const info = JSON.parse(fs.readFileSync(f, "utf8"));
+              info.version = process.env.GITHUB_REF_NAME.slice(1);
+              fs.writeFileSync(f, JSON.stringify(info, null, 2) + "\n");
+              console.log(f, "version", info.version);
+            }
           '
 
       - name: Package
