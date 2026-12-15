@@ -1,0 +1,32 @@
+name: Feature request
+description: An idea for something React Fin could do
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        React Fin is a client for the TV and its remote: ideas that fit a ten-foot screen are the easiest to take on.
+        Please look through the [open issues](../issues) first.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What do you want to do?
+      description: Start from what you are trying to do, not from the solution.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: How could it work?
+      description: How you picture it on the TV, with the remote. A sketch or a link to another app that does it well is fine.
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: What do you do today instead?
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before sending
+      options:
+        - label: I looked for the same idea in the open and closed issues
+          required: true

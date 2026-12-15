@@ -1,0 +1,93 @@
+name: Bug report
+description: Something does not work, looks wrong or crashes
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time. A report that says **what you did, what you expected and what happened**, on **which TV**,
+        can be fixed much faster. Please look through the [open issues](../issues) first.
+        Problems with your Jellyfin server itself belong to the [Jellyfin project](https://github.com/jellyfin/jellyfin/issues).
+  - type: textarea
+    id: about
+    attributes:
+      label: About screen
+      description: In the app, open **Settings** and scroll to **About**. Copy the three lines (App, Server, TV) here.
+      placeholder: |
+        App: React Fin 0.1.2
+        Server: My Jellyfin · Jellyfin 10.11.0
+        TV: OLED55C1PJA · webOS 6.5.0
+      render: text
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: How did you install it?
+      options:
+        - Homebrew Channel (rooted TV)
+        - Developer Mode (ares-install, Dev Manager Desktop)
+        - Built from source
+        - Something else
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Where does it happen?
+      options:
+        - Starting the app or signing in
+        - Home
+        - Libraries and search
+        - Details page
+        - Playing video (picture, sound, seeking)
+        - Subtitles
+        - Live TV
+        - Settings
+        - Finding a server on the network
+        - Somewhere else
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you saw, and what you expected to see instead. Screenshots or a photo of the TV help.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open a film from Continue Watching
+        2. Press OK on Play
+        3. ...
+    validations:
+      required: true
+  - type: textarea
+    id: media
+    attributes:
+      label: The video, if it is about playback
+      description: |
+        What Jellyfin shows for the file (open the item in the Jellyfin web app, then the three dots and **Media Info**):
+        container, video and audio codecs, resolution, HDR. Also whether the app said it was direct playing or transcoding.
+      render: text
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: |
+        Optional, but the most useful part when the app closes, shows an error or plays nothing. With a rooted TV or a TV in Developer
+        Mode: `npx react-native log-webos` in a checkout of this repository, or `cat /tmp/com.sostk.reactfin.log` over SSH, right after the
+        problem. **Read it first:** remove server addresses, user names and anything else you do not want public.
+      render: text
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before sending
+      options:
+        - label: I looked for the same problem in the open and closed issues
+          required: true
+        - label: I removed private information from what I pasted
+          required: true

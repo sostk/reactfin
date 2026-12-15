@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: A problem with your Jellyfin server
+    url: https://github.com/jellyfin/jellyfin/issues
+    about: Libraries that do not scan, missing metadata or server errors belong to the Jellyfin project, not to this app.
+  - name: A problem with the runtime (drawing, input, the TV's players)
+    url: https://github.com/sostk/webos-react/issues
+    about: React Fin runs on react-native-webos. Bugs in the platform itself (crashes at start, the keyboard, the video plane) are tracked there.
