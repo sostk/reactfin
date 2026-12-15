@@ -1,5 +1,6 @@
-# Builds the webOS package (.ipk) on every push and pull request. A tag such as v0.2.0 makes a
-# release: the app's version is set from the tag, and the package is attached to a GitHub release.
+# Builds the webOS package (.ipk) on every push and pull request, with its webOS Homebrew manifest. A tag
+# such as v0.2.0 makes a release: the app's version is set from the tag, and the package, the manifest and
+# the Homebrew package definition are attached to a GitHub release.
 name: Build
 
 on:
@@ -42,14 +43,26 @@ jobs:
       - name: Package
         run: npx react-native package-webos --release
 
+      # The manifest the Homebrew Channel reads (the package's URL, size and SHA-256) and the package
+      # definition for webosbrew's apps-repo, from homebrew/. It fails on a title, tagline or version the
+      # repository would reject.
+      - name: Homebrew manifest
+        run: node scripts/homebrew-manifest.js build/webos/*.ipk build/homebrew
+
       - uses: actions/upload-artifact@v7
         with:
           name: ipk
           path: build/webos/*.ipk
           if-no-files-found: error
 
+      - uses: actions/upload-artifact@v7
+        with:
+          name: homebrew
+          path: build/homebrew/*
+          if-no-files-found: error
+
       - name: Release
         if: startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" build/webos/*.ipk --title "React Fin $GITHUB_REF_NAME" --generate-notes
+        run: gh release create "$GITHUB_REF_NAME" build/webos/*.ipk build/homebrew/* --title "React Fin $GITHUB_REF_NAME" --generate-notes

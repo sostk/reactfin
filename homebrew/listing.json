@@ -1,0 +1,6 @@
+{
+  "tagline": "A Jellyfin client for your LG TV, built for the remote.",
+  "summary": "React Fin is a Jellyfin client for LG webOS TVs. Browse your libraries, pick up where you left off and play on the TV's own decoders: MKV, HEVC, HDR10 and Dolby Vision included. It remembers your audio, subtitle and speed choices for each series, and keeps your settings on the TV, never on your server.",
+  "category": "multimedia",
+  "pool": "main"
+}

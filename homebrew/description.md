@@ -1,0 +1,34 @@
+**A Jellyfin client for your LG TV, built for the remote.**
+
+React Fin brings your Jellyfin library to the big screen with an interface made for the couch and the
+remote control. It is a native app, not a web page in a box.
+
+### Watching
+- **Plays on the TV's own hardware.** Video goes to the TV's decoders, through its own players and
+  through a built-in direct player for what they refuse: MKV files, HEVC, HDR10, HLG and Dolby Vision.
+  DTS and TrueHD sound is converted so the TV or your soundbar can play it.
+- **Remembers your choices.** The audio track, subtitle track and playback speed you pick for one
+  episode carry over to the rest of the series.
+- **Subtitles your way.** Choose the size, outline or shadow, position and background, and shift their
+  timing when a file is out of sync.
+- **Multi-part films** (cd1, cd2) play one after the other.
+- **Theme songs** play on a show's page, if you want them.
+
+### Finding things
+- A home screen with Continue Watching and Next Up, which you can merge, reorder, or add
+  "Because you watched" and genre rows to.
+- Libraries, search, a details page with cast and file information, and Live TV.
+- Blurred placeholders while pictures load.
+
+### Yours
+- **Settings stay on the TV.** Nothing you change in the app is written to your Jellyfin server.
+- **Find your server on the network**, and wake it up first if it is asleep (Wake-on-LAN).
+- Dark and true black themes, with accent colours.
+
+### Good to know
+React Fin is not made by the Jellyfin project. It needs a Jellyfin server you can reach. It is built
+with [react-native-webos](https://github.com/sostk/webos-react); the source is at
+[github.com/sostk/reactfin](https://github.com/sostk/reactfin).
+
+It has been run on an LG C1 and in emulators of webOS 3 to 6 and 23 to 26. On webOS 1 and 2 it starts and
+keeps its settings; browsing there is not checked yet. webOS 22 is not checked yet, so it may not work.
